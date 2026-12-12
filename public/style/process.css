@@ -1,0 +1,118 @@
+/* process.css — biểu đồ mini (góc phải ô camera) + popup nhúng trang Flask */
+
+/* ── Biểu đồ mini: góc trên phải của .card-camera (.card đã là position: relative) ── */
+.pr-mini {
+  position: absolute;
+  top: 2px;
+  right: 5px;
+  width: clamp(150px, 30%, 200px);
+  padding: 2px 4px;
+  border: 1px solid #2e2e2e;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.03);
+  cursor: pointer;
+  user-select: none;
+  z-index: 5;
+  transition: border-color 0.15s, background 0.15s;
+
+  /* Ẩn cho tới khi process.js xếp xong vị trí (thêm class pr-ready) -> không bị nhảy từ dưới lên */
+  visibility: hidden;
+}
+
+.pr-mini.pr-ready {
+  visibility: visible;
+}
+
+.pr-mini:hover {
+  border-color: #4a9eff;
+  background: rgba(74, 158, 255, 0.08);
+}
+
+.pr-mini-title {
+  font-size: calc(4px + 0.1vw);
+  line-height: 1.2;
+  color: #aaa;
+  text-align: center;
+  margin-bottom: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pr-bars {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 3px;
+  height: 15px;
+}
+
+.pr-bar {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.pr-num {
+  font-size: calc(9px + 0.15vw);
+  font-weight: bold;
+  line-height: 1;
+  margin-bottom: 1px;
+}
+
+.pr-fill {
+  display: block;
+  width: 70%;
+  min-height: 2px;
+  border-radius: 2px 2px 0 0;
+  transition: height 0.4s;
+}
+
+.pr-bar:hover .pr-fill { filter: brightness(1.25); }
+
+.pr-labels {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 1px;
+}
+
+.pr-lbl {
+  flex: 1;
+  text-align: center;
+  font-size: calc(4px + 0.1vw);
+  color: #aaa;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Popup nhúng iframe ── */
+#pr-overlay { z-index: 200; }
+
+.pr-modal {
+  height: 92vh;
+}
+
+.pr-frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #fff;
+}
+
+.card-camera {
+  position: relative;
+}
+
+.top-tools {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  gap: 8px;
+  z-index: 20;
+}

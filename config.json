@@ -1,0 +1,97 @@
+{
+  "db": {
+    "host": "10.69.20.68",
+    "user": "itdmd",
+    "password": "T_cTe09pVM^Ijyvw",
+    "database": "VNCCISQ1",
+    "port": 5433,
+    "ssl": false
+  },
+  "queries": {
+    "dashboard": {
+      "hr_face": {
+        "abnormal": "select sum(qty) as count from itsec_face_dartofacedbstatus where status<>'1'",
+        "normal": "select sum(qty) as count from itsec_face_dartofacedbstatus where status='1'"
+      },
+      "hr_door": {
+        "abnormal": "select sum(qty) as count from itsec_door_dartodoordbstatus where status<>'1'",
+        "normal": "select sum(qty) as count from itsec_door_dartodoordbstatus where status='1'"
+      },
+      "face": {
+        "abnormal": "select count(*) as count from itsec_face_offline where status='0'",
+        "normal": "select count(*) as count from itsec_face_offline where status<>'0'"
+      },
+      "perm": {
+        "abnormal": "select count(distinct ter_no) as count from itsec_face_facedbtoterminalstatus where status='0'",
+        "normal": "select count(distinct ter_no) as count from itsec_face_facedbtoterminalstatus where status='1'"
+      },
+      "camera": {
+        "abnormal": "select count(distinct ipaddress) as count from itsec_camera_offline_test where status='0' and (excludecamera is null or excludecamera='');",
+        "normal": "select count(distinct ipaddress) as count from itsec_camera_offline_test where status='1'",
+        "covered": "select count(distinct ipaddress) as count from itsec_camera_offline_test where status='2'",
+        "exception": "select count( ipaddress) as count from itsec_camera_offline_test where status not in('1','2','3','4') and (excludecamera is not null and excludecamera!='')",
+        "rotated": "select count(distinct ipaddress) as count from itsec_camera_offline_test where status='3'",
+        "black": "select count(distinct ipaddress) as count from itsec_camera_offline_test where status='4'",
+        "white": "select count(distinct ipaddress) as count from itsec_camera_offline_test where status='5'",
+        "picture_error": "select count(distinct ipaddress) as count from itsec_camera_offline_test where status='7' and (excludecamera is null or excludecamera='')"
+      },
+      "nvr": {
+        "abnormal": "select count(distinct ipaddress) as count from itsec_nvr_offline where status<>'1'",
+        "normal": "select count(distinct ipaddress) as count from itsec_nvr_offline where status='1'"
+      },
+      "accesscontrol": {
+        "abnormal": "select count(distinct ipaddress) as count from itsec_door_offline where status<>'1'",
+        "normal": "select count(distinct ipaddress) as count from itsec_door_offline where status='1'"
+      },
+      "magnetdoor":{
+        "abnormal":"select count(distinct ipaddress) as count from itsec_magnetdoor_offline where status<>'1'",
+        "normal":"select count(distinct ipaddress) as count from itsec_magnetdoor_offline where status='1'"
+      },
+      "visitor":{
+        "abnormal":"select count(*) as count from itsec_visitor_inoutdata where guardoutdate is null",
+        "normal":"select count(*) as count from itsec_visitor_inoutdata where guardoutdate is not null"
+      }
+    },
+    "detail": {
+      "face": "select name,ter_no,ipaddress,round(offlineminute::numeric/60,1) hours,TO_CHAR(offlinetime, 'YYYY-MM-DD HH24:MI:SS') as offlinetime,TO_CHAR(updatedate, 'YYYY-MM-DD HH24:MI:SS') as updatedate from itsec_face_offline where status='0' order by updatedate",
+      "hr_face": "select name,qty,TO_CHAR(updatedate, 'YYYY-MM-DD HH24:MI:SS') as updatedate from itsec_face_dartofacedbstatus where status<>'1' order by updatedate",
+      "hr_door": "select name,qty,TO_CHAR(updatedate, 'YYYY-MM-DD HH24:MI:SS') as updatedate from itsec_door_dartodoordbstatus where status<>'1' order by updatedate",
+      "perm": "select name,ter_no,ipaddress,sum(qty),TO_CHAR(updatedate, 'YYYY-MM-DD HH24:MI:SS') as updatedate from itsec_face_facedbtoterminalstatus where status='0' group by name,ter_no,ipaddress,updatedate order by ter_no",
+      "camera": "select CASE WHEN a.status = 0 THEN 'offline' WHEN a.status = 2 THEN 'covered' when a.status = 3 then 'rotated' when a.status = 4 then 'blacked' ELSE 'unknown' END AS type, b.name nvr_name, a.nvr_ip,a.nvr_cameraid,a.name,a.ipaddress, round(a.offlineminute::numeric/60,1) hours, TO_CHAR(a.offlinetime, 'YYYY-MM-DD HH24:MI:SS') as offlinetime, TO_CHAR(a.updatedate, 'YYYY-MM-DD HH24:MI:SS') as updatedate,a.excludecamera , a.remark from itsec_camera_offline_test a inner join itsec_nvr_offline b on a.nvr_ip =b.ipaddress where a.status in (2,3) and (excludecamera is not null and excludecamera!='') order by a.nvr_ip, a.nvr_cameraid, a.updatedate",
+      "camera_offline": "select CASE WHEN a.status = 0 THEN 'offline' WHEN a.status = 2 THEN 'covered'  ELSE 'unknown' END AS type,b.name nvr_name,a.nvr_ip,a.nvr_cameraid,a.name,a.ipaddress,round(a.offlineminute::numeric/60,1) hours,TO_CHAR(a.offlinetime, 'YYYY-MM-DD HH24:MI:SS') as offlinetime,TO_CHAR(a.updatedate, 'YYYY-MM-DD HH24:MI:SS') as updatedate,a.excludecamera ,a.remark from itsec_camera_offline_test a inner join itsec_nvr_offline b on a.nvr_ip =b.ipaddress where a.status='0' and (excludecamera is null or excludecamera='') order by a.nvr_ip,a.nvr_cameraid,a.updatedate",
+      "camera_covered": "select CASE WHEN a.status = 0 THEN 'offline' WHEN a.status = 2 THEN 'covered'  ELSE 'unknown' END AS type,b.name nvr_name,a.nvr_ip,a.nvr_cameraid,a.name,a.ipaddress,round(a.offlineminute::numeric/60,1) hours,TO_CHAR(a.offlinetime, 'YYYY-MM-DD HH24:MI:SS') as offlinetime,TO_CHAR(a.updatedate, 'YYYY-MM-DD HH24:MI:SS') as updatedate,a.excludecamera ,a.remark from itsec_camera_offline_test a inner join itsec_nvr_offline b on a.nvr_ip =b.ipaddress where a.status='2' order by a.nvr_ip,a.nvr_cameraid,a.updatedate",
+      "camera_rotated": "select CASE WHEN a.status = 0 THEN 'offline' WHEN a.status = 2 THEN 'covered' when a.status = 3 then 'rotated' ELSE 'unknown' END AS type,b.name nvr_name,a.nvr_ip,a.nvr_cameraid,a.name,a.ipaddress,round(a.offlineminute::numeric/60,1) hours,TO_CHAR(a.offlinetime, 'YYYY-MM-DD HH24:MI:SS') as offlinetime,TO_CHAR(a.updatedate, 'YYYY-MM-DD HH24:MI:SS') as updatedate,a.excludecamera ,a.remark from itsec_camera_offline_test a inner join itsec_nvr_offline b on a.nvr_ip =b.ipaddress where a.status='3'  order by a.nvr_ip,a.nvr_cameraid,a.updatedate;",
+      "camera_black": "select CASE WHEN a.status = 0 THEN 'offline' WHEN a.status = 2 THEN 'covered' when a.status = 4 then 'blacked' ELSE 'unknown' END AS type,b.name nvr_name,a.nvr_ip,a.nvr_cameraid,a.name,a.ipaddress,round(a.offlineminute::numeric/60,1) hours,TO_CHAR(a.offlinetime, 'YYYY-MM-DD HH24:MI:SS') as offlinetime,TO_CHAR(a.updatedate, 'YYYY-MM-DD HH24:MI:SS') as updatedate,a.excludecamera ,a.remark from itsec_camera_offline_test a inner join itsec_nvr_offline b on a.nvr_ip =b.ipaddress where a.status='4' and (excludecamera is null or excludecamera='') order by a.nvr_ip,a.nvr_cameraid,a.updatedate",
+      "camera_white": "select CASE WHEN a.status = 0 THEN 'offline' WHEN a.status = 2 THEN 'covered'  ELSE 'unknown' END AS type,b.name nvr_name,a.nvr_ip,a.nvr_cameraid,a.name,a.ipaddress,round(a.offlineminute::numeric/60,1) hours,TO_CHAR(a.offlinetime, 'YYYY-MM-DD HH24:MI:SS') as offlinetime,TO_CHAR(a.updatedate, 'YYYY-MM-DD HH24:MI:SS') as updatedate,a.excludecamera ,a.remark from itsec_camera_offline_test a inner join itsec_nvr_offline b on a.nvr_ip =b.ipaddress where a.status='5' and (excludecamera is null or excludecamera='') order by a.nvr_ip,a.nvr_cameraid,a.updatedate",
+      "cameraexception": "select CASE WHEN a.status = 0 THEN 'offline' WHEN a.status = 2 THEN 'covered'  ELSE 'unknown' END AS type,b.name nvr_name,a.nvr_ip,a.nvr_cameraid,a.name,a.ipaddress,round(a.offlineminute::numeric/60,1) hours,TO_CHAR(a.offlinetime, 'YYYY-MM-DD HH24:MI:SS') as offlinetime,TO_CHAR(a.updatedate, 'YYYY-MM-DD HH24:MI:SS') as updatedate,a.excludecamera,TO_CHAR(a.excludecreatedate, 'YYYY-MM-DD HH24:MI:SS') as excludecreatedate,TO_CHAR(a.excludeupdatedate, 'YYYY-MM-DD HH24:MI:SS') as excludeupdatedate  ,a.remark  from itsec_camera_offline_test a inner join itsec_nvr_offline b on a.nvr_ip =b.ipaddress where a.status not in('1','2','3','4') and (excludecamera is not null and excludecamera!='') order by a.nvr_ip,a.nvr_cameraid,a.updatedate",
+      "camera_picture_error": "select CASE WHEN a.status = 0 THEN 'offline' WHEN a.status = 2 THEN 'covered'  ELSE 'unknown' END AS type,b.name nvr_name,a.nvr_ip,a.nvr_cameraid,a.name,a.ipaddress,round(a.offlineminute::numeric/60,1) hours,TO_CHAR(a.offlinetime, 'YYYY-MM-DD HH24:MI:SS') as offlinetime,TO_CHAR(a.updatedate, 'YYYY-MM-DD HH24:MI:SS') as updatedate,a.excludecamera ,a.remark from itsec_camera_offline_test a inner join itsec_nvr_offline b on a.nvr_ip =b.ipaddress where a.status='7' and (excludecamera is null or excludecamera='') order by a.nvr_ip,a.nvr_cameraid,a.updatedate",
+      "nvr": "select name,ipaddress,round(offlineminute::numeric/60,1) hours,TO_CHAR(offlinetime, 'YYYY-MM-DD HH24:MI:SS') as offlinetime,TO_CHAR(updatedate, 'YYYY-MM-DD HH24:MI:SS') as updatedate from itsec_nvr_offline where status='0' order by updatedate",
+      "accesscontrol": "select name,ipaddress,round(offlineminute::numeric/60,1) hours,TO_CHAR(offlinetime, 'YYYY-MM-DD HH24:MI:SS') as offlinetime,TO_CHAR(updatedate, 'YYYY-MM-DD HH24:MI:SS') as updatedate from itsec_door_offline where status='0' order by updatedate ",
+      "magnetdoor":"select name,ipaddress,round(offlineminute::numeric/60,1) hours,TO_CHAR(offlinetime, 'YYYY-MM-DD HH24:MI:SS') as offlinetime,TO_CHAR(updatedate, 'YYYY-MM-DD HH24:MI:SS') as updatedate from itsec_magnetdoor_offline where status='0' order by updatedate ",
+      "visitor":"select serialid,respondent,respondent_dept,visitor_name,TO_CHAR(guardindate, 'YYYY-MM-DD HH24:MI:SS') as guardindate,TO_CHAR(guardoutdate, 'YYYY-MM-DD HH24:MI:SS') as guardoutdate,changecardnumber,guardicno,TO_CHAR(updatedate, 'YYYY-MM-DD HH24:MI:SS') as updatedate from itsec_visitor_inoutdata where guardoutdate is null order by guardindate"
+
+    },
+    "sub_detail": {
+      "sub_perm": "select name ,ter_no ,ipaddress ,deptcode ,userid ,username ,TO_CHAR(trantime, 'YYYY-MM-DD HH24:MI:SS') as trantime ,status ,TO_CHAR(synctime, 'YYYY-MM-DD HH24:MI:SS') as synctime ,remark from itsec_face_facedbtoterminalstatusdetail where (ter_no = $1) and status='0' order by updatedate",
+      "sub_hrface": "select deptcode ,userid ,username ,TO_CHAR(trantime, 'YYYY-MM-DD HH24:MI:SS') as trantime ,status ,TO_CHAR(synctime, 'YYYY-MM-DD HH24:MI:SS') as synctime ,remark  from itsec_face_dartofacedbstatusdetail where SUBSTRING(deptcode,1,4) = SUBSTRING($1, 1, 4) and status<>'1' order by updatedate",
+      "sub_hrdoor": "select deptcode ,userid ,username ,TO_CHAR(trantime, 'YYYY-MM-DD HH24:MI:SS') as trantime ,status ,TO_CHAR(synctime, 'YYYY-MM-DD HH24:MI:SS') as synctime ,remark  from itsec_door_dartodoordbstatusdetail where (deptcode = $1) and status<>'1' order by updatedate"
+    },
+    "allQueries": {
+      "all_hrface": "select deptcode ,userid ,username ,TO_CHAR(trantime, 'YYYY-MM-DD HH24:MI:SS') as trantime ,status ,TO_CHAR(synctime, 'YYYY-MM-DD HH24:MI:SS') as synctime ,remark from itsec_face_dartofacedbstatusdetail where status<>'1' order by updatedate",
+      "all_hrdoor": "select deptcode ,userid ,username ,TO_CHAR(trantime, 'YYYY-MM-DD HH24:MI:SS') as trantime ,status ,TO_CHAR(synctime, 'YYYY-MM-DD HH24:MI:SS') as synctime ,remark from itsec_door_dartodoordbstatusdetail where status<>'1' order by updatedate",
+      "all_perm": "select name ,ter_no ,ipaddress ,deptcode ,userid ,username ,TO_CHAR(trantime, 'YYYY-MM-DD HH24:MI:SS') as trantime ,status ,TO_CHAR(synctime, 'YYYY-MM-DD HH24:MI:SS') as synctime ,remark from itsec_face_facedbtoterminalstatusdetail where status<>'1' order by updatedate"
+    },
+    "getTimes":{
+      "camera":"select TO_CHAR(max(updatedate), 'YYYY/MM/DD HH24:MI:SS') as updatedate from itsec_camera_offline",
+      "nvr":"select TO_CHAR(max(updatedate), 'YYYY/MM/DD HH24:MI:SS') as updatedate from itsec_nvr_offline",
+      "hr_face":"select TO_CHAR(max(updatedate), 'YYYY/MM/DD HH24:MI:SS') as updatedate from itsec_face_dartofacedbstatus",
+      "hr_door":"select TO_CHAR(max(updatedate), 'YYYY/MM/DD HH24:MI:SS') as updatedate from itsec_door_dartodoordbstatus",
+      "face":"select TO_CHAR(max(updatedate), 'YYYY/MM/DD HH24:MI:SS') as updatedate from itsec_face_offline",
+      "perm":"select TO_CHAR(max(updatedate), 'YYYY/MM/DD HH24:MI:SS') as updatedate from itsec_face_facedbtoterminalstatus",
+      "accesscontrol":"select TO_CHAR(max(updatedate), 'YYYY/MM/DD HH24:MI:SS') as updatedate from itsec_door_offline",
+      "magnetdoor":"select TO_CHAR(max(updatedate), 'YYYY/MM/DD HH24:MI:SS') as updatedate from itsec_magnetdoor_offline  ",
+      "visitor": "select TO_CHAR(max(updatedate), 'YYYY/MM/DD HH24:MI:SS') updatedate from itsec_visitor_inoutdata "
+    },
+    "it_contact": "select * from itsec_itcontactlist where status='1' order by function "
+  }
+}

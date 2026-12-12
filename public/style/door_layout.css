@@ -1,0 +1,94 @@
+/* door_layout.css — Layout cửa từ (xem, upload PDF, gắn vị trí cửa từ) */
+
+/* Nút mở trên card cửa từ (.card đã là position: relative) */
+.dl-open-btn {
+  position: absolute; top: 6px; right: 8px; z-index: 6;
+  background: #1e6fd9; color: #fff; border: none; border-radius: 4px;
+  padding: 3px 9px; font-size: 12px; cursor: pointer; line-height: 1.3;
+}
+.dl-open-btn:hover { background: #1a5bb0; }
+
+/* Overlay: nằm dưới hộp đăng nhập (#login-overlay z-index 300) để đăng nhập hiện lên trên */
+.dl-overlay { position: fixed; inset: 0; z-index: 250; background: rgba(0, 0, 0, .6); display: none; align-items: center; justify-content: center; }
+.dl-overlay.active { display: flex; }
+.dl-box { width: 96vw; height: 92vh; background: #fff; color: #1f2d3d; border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 12px 40px rgba(0, 0, 0, .45); }
+
+.dl-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 14px; min-height: 48px; background: #1f2d3d; color: #fff; position: relative; z-index: 50; }
+.dl-title { font-weight: 700; font-size: 16px; margin-right: 6px; white-space: nowrap; }
+.dl-select { height: 32px; border-radius: 8px; border: 1px solid #3d4b60; background: #fff; color: #1f2d3d; padding: 0 8px; font-size: 13px; max-width: 260px; }
+.dl-btn { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #3d4b60; background: #2b3b50; color: #fff; cursor: pointer; font-size: 13px; white-space: nowrap; }
+.dl-btn[hidden] { display: none; }
+.dl-btn:disabled { opacity: .5; cursor: default; }
+.dl-btn.on { background: #fff4d6; color: #7a5a00; border-color: #e0b84a; }
+.dl-btn.dl-primary { background: #1e6fd9; border-color: #1e6fd9; }
+.dl-btn.dl-danger { background: #fde8e6; color: #a3271c; border-color: #e8a29b; }
+.dl-close { margin-left: auto; background: none; border: 0; color: #fff; font-size: 26px; line-height: 1; cursor: pointer; padding: 0 6px; }
+
+.dl-legend { display: flex; gap: 14px; align-items: center; margin-left: 10px; font-size: 12px; }
+.dl-lg { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.dl-lg-ico { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--st); }
+.dl-lg-ico svg { width: 12px; height: 12px; fill: #fff; }
+
+/* Màu trạng thái dùng chung */
+.st-online { --st: #1e9e57; }
+.st-offline { --st: #d93025; }
+.st-unknown { --st: #8a94a6; }
+
+.dl-body { position: relative; flex: 1; min-height: 0; }
+.dl-viewport { position: absolute; inset: 0; overflow: hidden; background-color: #e4e9ef; background-image: radial-gradient(#c3ccd8 1px, transparent 1.2px); background-size: 18px 18px; cursor: grab; touch-action: none; }
+.dl-viewport.drag { cursor: grabbing; }
+.dl-editing .dl-viewport { cursor: crosshair; }
+.dl-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #fff; box-shadow: 0 2px 14px rgba(0, 0, 0, .25); }
+.dl-stage img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+
+.dl-pin { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: var(--st); border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(15, 30, 50, .35), 0 2px 5px rgba(0, 0, 0, .25); display: flex; align-items: center; justify-content: center; cursor: pointer; transform: scale(var(--inv, 1)); transform-origin: 50% 50%; z-index: 2; }
+.dl-pin svg { width: 12px; height: 12px; fill: #fff; pointer-events: none; }
+.dl-pin:hover { z-index: 6; }
+.dl-pin.sel { box-shadow: 0 0 0 3px #fff, 0 0 0 5px #1f6fb2, 0 3px 8px rgba(0, 0, 0, .3); z-index: 5; }
+.dl-pin.tmp { border-style: dashed; }
+.dl-editing .dl-pin { cursor: move; }
+.dl-pin.st-offline { animation: dlBlink 1.2s ease-in-out infinite; }
+.dl-pin.st-offline:hover, .dl-pin.st-offline.sel { animation-play-state: paused; opacity: 1; }
+@keyframes dlBlink { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .dl-pin.st-offline { animation: none; } }
+
+.dl-pin .lbl { position: absolute; top: 26px; left: 50%; transform: translateX(-50%); white-space: nowrap; max-width: 110px; overflow: hidden; text-overflow: ellipsis; font-size: 10px; font-weight: 600; line-height: 14px; color: #1f2d3d; background: rgba(255, 255, 255, .92); border: 1px solid rgba(15, 30, 50, .12); border-radius: 4px; padding: 0 4px; display: none; pointer-events: none; }
+.dl-labels .dl-pin .lbl, .dl-pin:hover .lbl, .dl-pin.sel .lbl { display: block; }
+.dl-pin:hover .lbl, .dl-pin.sel .lbl { max-width: none; }
+
+.dl-note { position: absolute; inset: auto 0 14px 0; margin: 0 auto; width: fit-content; max-width: 80%; background: rgba(31, 45, 61, .92); color: #fff; padding: 8px 16px; border-radius: 8px; font-size: 13px; text-align: center; display: none; pointer-events: none; z-index: 40; }
+.dl-note.on { display: block; }
+.dl-hint { position: absolute; left: 12px; top: 10px; background: rgba(255, 244, 214, .95); color: #7a5a00; border: 1px solid #e0b84a; border-radius: 8px; padding: 4px 10px; font-size: 12px; z-index: 20; pointer-events: none; }
+.dl-hint:empty { display: none; }
+
+.dl-zoom { position: absolute; left: 12px; bottom: 12px; display: flex; background: #fff; border-radius: 10px; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); overflow: hidden; z-index: 20; }
+.dl-zoom button { width: 36px; height: 34px; border: 0; background: #fff; font-size: 18px; cursor: pointer; color: #1f2d3d; }
+.dl-zoom button + button { border-left: 1px solid #eef1f5; }
+.dl-zoom button:hover { background: #eef5fb; }
+
+/* Thẻ thông tin / form sửa */
+.dl-card { position: absolute; right: 12px; top: 12px; width: 300px; max-height: calc(100% - 24px); overflow-y: auto; background: #fff; border: 1px solid #d9e0e8; border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .22); padding: 12px 14px; font-size: 12px; display: none; z-index: 30; }
+.dl-card.open { display: block; }
+.dl-card h4 { margin: 0 24px 8px 0; font-size: 14px; }
+.dl-card .x { position: absolute; right: 8px; top: 6px; border: 0; background: none; font-size: 20px; cursor: pointer; color: #6b778a; }
+.dl-card table { width: 100%; border-collapse: collapse; }
+.dl-card td { padding: 4px 0; vertical-align: top; border-top: 1px solid #f0f3f7; word-break: break-word; }
+.dl-card td:first-child { color: #6b778a; width: 96px; }
+.dl-field { margin-bottom: 8px; }
+.dl-field label { display: block; color: #6b778a; margin-bottom: 3px; }
+.dl-field input[type=text], .dl-field input[type=number], .dl-field textarea { width: 100%; border: 1px solid #ccd3dd; border-radius: 6px; padding: 6px 8px; font-size: 13px; color: #1f2d3d; background: #fff; box-sizing: border-box; font-family: inherit; }
+.dl-field input[type=file] { width: 100%; font-size: 12px; }
+.dl-actions { display: flex; gap: 8px; margin-top: 10px; }
+.dl-card .dl-btn, .dl-dialog .dl-btn { height: 30px; }
+.dl-card .dl-btn:not(.dl-primary):not(.dl-danger), .dl-dialog .dl-btn:not(.dl-primary):not(.dl-danger) { background: #eef1f5; color: #1f2d3d; border-color: #ccd3dd; }
+
+/* Hộp thoại upload */
+.dl-dialog { position: absolute; inset: 0; background: rgba(0, 0, 0, .35); display: none; align-items: center; justify-content: center; z-index: 60; }
+.dl-dialog.open { display: flex; }
+.dl-dialog-box { width: 380px; max-width: 92%; background: #fff; border-radius: 12px; padding: 16px 18px; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); font-size: 13px; }
+.dl-dialog-box h3 { margin: 0 0 12px; font-size: 15px; }
+.dl-check { display: block; margin: 8px 0; font-size: 12px; color: #1f2d3d; }
+.dl-msg { min-height: 18px; margin-top: 8px; font-size: 12px; color: #1f6fb2; }
+.dl-msg.err { color: #a3271c; }
+
+@media (max-width: 720px) { .dl-card { width: calc(100% - 24px); top: auto; bottom: 12px; } }
