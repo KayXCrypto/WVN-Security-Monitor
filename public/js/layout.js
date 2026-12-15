@@ -212,7 +212,7 @@
 
   var lang = 'zh', built = false, timer = null;
   var plans = [], plan = null, markers = [], doorMarkers = [], byId = {}, selId = null, namesOn = false;
-  var doorMode = false;
+  var doorMode = false, movingDoor = null;
   var W = 1, H = 1, view = { s: 1, tx: 0, ty: 0 }, fitS = 1, loadToken = 0;
   var updatedAt = '';
   var el = {};
@@ -326,11 +326,17 @@
     el['pdf-file'].onchange = uploadNewDoorPlan;
     el['door-mode'].onclick = function () {
       if (!plan) return;
-      doorMode = !doorMode;
-      el['door-mode'].classList.toggle('on', doorMode);
-      el['door-mode'].textContent = doorMode ? '✓ Click map to place door' : '＋ Add Magnetic Door';
-      el.vp.classList.toggle('lay-door-mode', doorMode);
-      flashNote(doorMode ? 'Click vị trí cửa từ trên mặt bằng.' : 'Đã tắt chế độ đặt cửa từ.');
+      if (doorMode) { cancelDoorPlacement(); return; }
+      var run = function () {
+        movingDoor = null;
+        doorMode = true;
+        el['door-mode'].classList.add('on');
+        el['door-mode'].textContent = '✓ Chọn vị trí trên mặt bằng';
+        el.vp.classList.add('lay-door-mode');
+        flashNote('Chế độ thêm vị trí: nhấn vào mặt bằng để đặt cửa từ.');
+      };
+      if (window.requireLogin) window.requireLogin(run);
+      else flashNote('Không tìm thấy chức năng đăng nhập LDAP.');
     };
 
     el.next.onclick = function () {
@@ -342,6 +348,7 @@
     };
 
     document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && doorMode) { cancelDoorPlacement(); flashNote('Đã hủy thao tác đặt vị trí.'); return; }
       if (e.key === 'Escape' && el.overlay.classList.contains('active'))
         close();
     });
@@ -409,7 +416,11 @@
       var my = (e.clientY - r.top - view.ty) / view.s;
 
       if (e.target && e.target.closest && e.target.closest('.lay-door-pin')) return;
-      if (doorMode && plan) { addDoorMarker(mx / W, my / H); return; }
+      if (doorMode && plan) {
+        if (movingDoor) updateDoorPosition(movingDoor, mx / W, my / H);
+        else addDoorMarker(mx / W, my / H);
+        return;
+      }
 
       var best = null, bestD = 18 / view.s;
 
@@ -956,6 +967,7 @@
     plan = p;
     plan.kind = 'camera';
     doorMode = false;
+    movingDoor = null;
     el['door-mode'].disabled = false;
     el['door-mode'].classList.remove('on');
     el['door-mode'].textContent = '＋ Add Magnetic Door';
@@ -1074,6 +1086,35 @@
     else flashNote('Không tìm thấy chức năng đăng nhập LDAP.');
   }
 
+  function cancelDoorPlacement() {
+    doorMode = false;
+    movingDoor = null;
+    el['door-mode'].classList.remove('on');
+    el['door-mode'].textContent = '＋ Add Magnetic Door';
+    el.vp.classList.remove('lay-door-mode');
+  }
+
+  async function updateDoorPosition(m, x, y) {
+    try {
+      await authRequest('/api/doorlayout/markers/' + m.id, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          label: m.label || '', door_ref: m.door_ref || '',
+          x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)),
+          note: m.note || ''
+        })
+      });
+      m.x = Math.max(0, Math.min(1, x));
+      m.y = Math.max(0, Math.min(1, y));
+      cancelDoorPlacement();
+      renderDoorMarkers();
+      el.card.classList.remove('open');
+      flashNote('Đã cập nhật vị trí cửa từ.');
+    } catch (err) {
+      flashNote('Không cập nhật được vị trí cửa từ: ' + err.message);
+    }
+  }
+
   function renderDoorMarkers() {
     if (!el.pins) return;
     el.pins.querySelectorAll('.lay-door-pin').forEach(function (node) { node.remove(); });
@@ -1094,51 +1135,10 @@
       pin.style.top = (Number(m.y) * H) + 'px';
       pin.title = [m.name || m.label || 'Magnetic Door', m.ipaddress || m.door_ref, status, m.hours ? m.hours + 'h' : ''].filter(Boolean).join(' · ');
 
-      var dragging = false, movedDoor = false, start = null;
-      pin.addEventListener('pointerdown', function (e) {
-        if (e.button !== 0) return;
-        e.preventDefault();
+      pin.addEventListener('click', function (e) {
         e.stopPropagation();
-        dragging = true; movedDoor = false;
-        start = { x: e.clientX, y: e.clientY, px: Number(m.x) * W, py: Number(m.y) * H };
-        pin.setPointerCapture(e.pointerId);
+        showDoorCard(m);
       });
-      pin.addEventListener('pointermove', function (e) {
-        if (!dragging || !start) return;
-        var dx = (e.clientX - start.x) / view.s;
-        var dy = (e.clientY - start.y) / view.s;
-        if (Math.abs(dx) + Math.abs(dy) > 3) movedDoor = true;
-        if (movedDoor) {
-          pin.style.left = Math.max(0, Math.min(W, start.px + dx)) + 'px';
-          pin.style.top = Math.max(0, Math.min(H, start.py + dy)) + 'px';
-        }
-      });
-      pin.addEventListener('pointerup', async function (e) {
-        e.stopPropagation();
-        if (!dragging) return;
-        dragging = false;
-        if (!movedDoor) { showDoorCard(m); return; }
-        var nx = Math.max(0, Math.min(1, parseFloat(pin.style.left) / W));
-        var ny = Math.max(0, Math.min(1, parseFloat(pin.style.top) / H));
-        var run = async function () {
-          try {
-            await authRequest('/api/doorlayout/markers/' + m.id, {
-              method: 'PUT', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ label: m.label || '', door_ref: m.door_ref || '', x: nx, y: ny, note: m.note || '' })
-            });
-            m.x = nx; m.y = ny;
-            flashNote('Đã cập nhật vị trí cửa từ.');
-          } catch (err) {
-            pin.style.left = (Number(m.x) * W) + 'px';
-            pin.style.top = (Number(m.y) * H) + 'px';
-            flashNote('Không di chuyển được cửa từ: ' + err.message);
-          }
-        };
-        if (window.requireLogin) window.requireLogin(run);
-        else run();
-      });
-      pin.addEventListener('pointercancel', function () { dragging = false; });
-      pin.addEventListener('click', function (e) { e.stopPropagation(); });
       el.pins.appendChild(pin);
     });
   }
@@ -1161,6 +1161,20 @@
     ].forEach(function (item) {
       var tr = mk('tr'); tr.appendChild(mk('td', null, item[0])); tr.appendChild(mk('td', null, String(item[1]))); table.appendChild(tr);
     });
+    var move = mk('button', 'lay-btn', 'Update position');
+    move.onclick = function () {
+      var run = function () {
+        movingDoor = m;
+        doorMode = true;
+        el['door-mode'].classList.add('on');
+        el['door-mode'].textContent = '✓ Chọn vị trí mới';
+        el.vp.classList.add('lay-door-mode');
+        el.card.classList.remove('open');
+        flashNote('Nhấn vị trí mới trên mặt bằng để di chuyển cửa từ.');
+      };
+      if (window.requireLogin) window.requireLogin(run);
+      else flashNote('Không tìm thấy chức năng đăng nhập LDAP.');
+    };
     var edit = mk('button', 'lay-btn', 'Edit mapping');
     edit.onclick = function () {
       var label = prompt('Tên hiển thị cửa từ:', m.label || m.name || '');
@@ -1197,7 +1211,7 @@
       if (window.requireLogin) window.requireLogin(run); else run();
     };
     el.card.appendChild(close); el.card.appendChild(head); el.card.appendChild(table);
-    el.card.appendChild(edit); el.card.appendChild(del); el.card.classList.add('open');
+    el.card.appendChild(move); el.card.appendChild(edit); el.card.appendChild(del); el.card.classList.add('open');
   }
 
   function reload(first) {
