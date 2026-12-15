@@ -1351,7 +1351,10 @@
     el.names.textContent = t.names;
     el.zfit.title = t.fit;
     el.pdf.textContent = '⬇ ' + t.pdf;
-    if (el.door) el.door.textContent = lang === 'vi' ? '🚪 Cửa từ / Upload PDF' : (lang === 'zh' ? '🚪 门磁 / 上传 PDF' : '🚪 Doors / Upload PDF');
+    if (el.upload) el.upload.textContent = lang === 'vi' ? '＋ Mặt bằng PDF mới' : (lang === 'zh' ? '＋ 新建 PDF 平面图' : '＋ New PDF Plan');
+    if (el['door-mode']) el['door-mode'].textContent = doorMode
+      ? (lang === 'vi' ? '✓ Nhấn bản vẽ để đặt cửa' : (lang === 'zh' ? '✓ 点击图纸放置门磁' : '✓ Click map to place door'))
+      : (lang === 'vi' ? '＋ Đặt cửa từ' : (lang === 'zh' ? '＋ 添加门磁' : '＋ Add Magnetic Door'));
 
     updateNext();
     renderLegend();
