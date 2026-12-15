@@ -211,7 +211,8 @@
   };
 
   var lang = 'zh', built = false, timer = null;
-  var plans = [], plan = null, markers = [], byId = {}, selId = null, namesOn = false;
+  var plans = [], plan = null, markers = [], doorMarkers = [], byId = {}, selId = null, namesOn = false;
+  var doorMode = false;
   var W = 1, H = 1, view = { s: 1, tx: 0, ty: 0 }, fitS = 1, loadToken = 0;
   var updatedAt = '';
   var el = {};
@@ -260,7 +261,9 @@
       '<input id="lay-q" type="search" autocomplete="off">' +
       '<button class="lay-btn" id="lay-names"></button>' +
       '<button class="lay-btn" id="lay-pdf" disabled></button>' +
-      '<button class="lay-btn" id="lay-door" type="button" title="Door layout / Upload PDF">🚪 Doors / PDF</button>' +
+      '<button class="lay-btn" id="lay-upload" type="button">＋ New PDF Plan</button>' +
+      '<button class="lay-btn" id="lay-door-mode" type="button" disabled>＋ Add Magnetic Door</button>' +
+      '<input id="lay-pdf-file" type="file" accept="application/pdf,.pdf" hidden>' +
       '<button class="lay-btn lay-warnbtn" id="lay-next" hidden></button>' +
       '<div class="lay-legend" id="lay-legend"></div>' +
       '<span class="lay-updated" id="lay-updated"></span>' +
@@ -283,7 +286,7 @@
     [
       'overlay', 'title', 'plan', 'q', 'names', 'legend', 'x',
       'vp', 'stage', 'img', 'cones', 'pins', 'note', 'zin',
-      'zout', 'zfit', 'find', 'card', 'pdf', 'door', 'next', 'updated'
+      'zout', 'zfit', 'find', 'card', 'pdf', 'upload', 'door-mode', 'pdf-file', 'next', 'updated'
     ].forEach(function (k) {
       el[k] = $(k === 'overlay' ? 'lay-overlay' : 'lay-' + k);
     });
@@ -319,12 +322,15 @@
     };
 
     el.pdf.onclick = exportPdf;
-    el.door.onclick = function () {
-      if (window.DoorLayout && typeof window.DoorLayout.open === 'function') {
-        window.DoorLayout.open({ lang: lang });
-      } else {
-        flashNote('Door Layout module is not loaded');
-      }
+    el.upload.onclick = function () { el.pdfFile.value = ''; el.pdfFile.click(); };
+    el.pdfFile.onchange = uploadNewDoorPlan;
+    el['door-mode'].onclick = function () {
+      if (!plan || plan.kind !== 'door') return;
+      doorMode = !doorMode;
+      el['door-mode'].classList.toggle('on', doorMode);
+      el['door-mode'].textContent = doorMode ? '✓ Click map to place door' : '＋ Add Magnetic Door';
+      el.vp.classList.toggle('lay-door-mode', doorMode);
+      flashNote(doorMode ? 'Click vị trí cửa từ trên mặt bằng.' : 'Đã tắt chế độ đặt cửa từ.');
     };
 
     el.next.onclick = function () {
@@ -401,6 +407,11 @@
       var r = el.vp.getBoundingClientRect();
       var mx = (e.clientX - r.left - view.tx) / view.s;
       var my = (e.clientY - r.top - view.ty) / view.s;
+
+      if (plan && plan.kind === 'door') {
+        if (doorMode) addDoorMarker(mx / W, my / H);
+        return;
+      }
 
       var best = null, bestD = 18 / view.s;
 
@@ -605,7 +616,7 @@
       plan.not_online = problems;
 
       var pe = plans.filter(function (x) {
-        return x.id === plan.id;
+        return x.id === plan.id && x.kind === plan.kind;
       })[0];
 
       if (pe) pe.not_online = problems;
@@ -874,6 +885,7 @@
   }
 
   function fillPlanLabel(node, p) {
+    if (p.kind === 'door') node.appendChild(mk('b', 'lay-plan-type', '🚪 '));
     node.appendChild(
       document.createTextNode(p.name + ' (' + p.pins)
     );
@@ -922,14 +934,14 @@
 
       var it = mk(
         'div',
-        'lay-dd-item' + (plan && plan.id === p.id ? ' sel' : '')
+        'lay-dd-item' + (plan && plan.id === p.id && plan.kind === p.kind ? ' sel' : '')
       );
 
       fillPlanLabel(it, p);
 
       it.onclick = function () {
         el.planList.classList.remove('open');
-        openPlan(p.id);
+        openPlan(p.id, p.kind);
       };
 
       el.planList.appendChild(it);
@@ -938,15 +950,23 @@
     setPlanBtn();
   }
 
-  function openPlan(id) {
+  function openPlan(id, kind) {
+    kind = kind || 'camera';
     var p = plans.filter(function (x) {
-      return x.id === id;
+      return x.id === id && (x.kind || 'camera') === kind;
     })[0];
 
     if (!p)
       return Promise.resolve();
 
     plan = p;
+    plan.kind = plan.kind || 'camera';
+    doorMode = false;
+    el['door-mode'].disabled = plan.kind !== 'door';
+    el['door-mode'].classList.remove('on');
+    el['door-mode'].textContent = '＋ Add Magnetic Door';
+    el.vp.classList.remove('lay-door-mode');
+    doorMarkers = [];
     selId = null;
 
     el.card.classList.remove('open');
@@ -970,21 +990,19 @@
       el.img.onerror = res;
     });
 
-    el.img.src =
-      API + '/' + p.id + '/image?v=' + p.version + '.' + p.image_rev;
+    var imageApi = plan.kind === 'door' ? '/api/doorlayout/' + p.id + '/image' : API + '/' + p.id + '/image';
+    var markerApi = plan.kind === 'door' ? '/api/doorlayout/' + p.id + '/markers' : API + '/' + p.id + '/markers';
+    el.img.src = imageApi + '?v=' + p.version + '.' + p.image_rev;
 
-    return Promise.all([
-      getJSON(API + '/' + id + '/markers'),
-      imgReady
-    ]).then(function (r) {
-      if (token !== loadToken)
-        return;
-
-      markers = r[0].markers;
+    return Promise.all([getJSON(markerApi), imgReady]).then(function (r) {
+      if (token !== loadToken) return;
+      if (plan.kind === 'door') { doorMarkers = r[0].markers || []; markers = []; }
+      else { markers = r[0].markers || []; doorMarkers = []; }
 
       el.note.textContent = '';
 
       drawAll();
+      renderDoorMarkers();
       fit();
       applyNames();
 
@@ -1084,8 +1102,10 @@
   }
 
   function reload(first) {
-    return getJSON(API + '/maps').then(function (j) {
-      plans = j.maps;
+    return Promise.all([getJSON(API + '/maps'), getJSON('/api/doorlayout/maps')]).then(function (all) {
+      var j = all[0], d = all[1];
+      plans = (j.maps || []).map(function (p) { return Object.assign({}, p, { kind: 'camera' }); })
+        .concat((d.maps || []).map(function (p) { return Object.assign({}, p, { kind: 'door' }); }));
 
       updatedAt = j.updated || updatedAt;
       renderUpdated();
@@ -1101,14 +1121,14 @@
       el.stage.style.display = '';
 
       if (first || !plan)
-        return openPlan(plans[0].id);
+        return openPlan(plans[0].id, plans[0].kind);
 
       var cur = plans.filter(function (x) {
-        return x.id === plan.id;
+        return x.id === plan.id && x.kind === plan.kind;
       })[0];
 
       if (!cur)
-        return openPlan(plans[0].id);
+        return openPlan(plans[0].id, plans[0].kind);
 
       if (
         cur.version !== plan.version ||
@@ -1120,11 +1140,13 @@
       plan = cur;
       fillPlanSelect();
 
-      return getJSON(API + '/' + cur.id + '/markers')
-        .then(function (r) {
-          markers = r.markers;
+      var markerApi = cur.kind === 'door' ? '/api/doorlayout/' + cur.id + '/markers' : API + '/' + cur.id + '/markers';
+      return getJSON(markerApi).then(function (r) {
+          if (cur.kind === 'door') { doorMarkers = r.markers || []; markers = []; }
+          else { markers = r.markers || []; doorMarkers = []; }
 
           drawAll();
+          renderDoorMarkers();
           applyNames();
 
           if (selId && byId[selId])
