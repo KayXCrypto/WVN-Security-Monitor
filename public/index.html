@@ -884,7 +884,7 @@
             const showMap = !isSub && type === 'camera';
             const showThumb = !isSub && (type === 'camera' || type === 'camera_exception');
             const cameraCols = (cols || []).slice();
-            if (showThumb && cameraCols.length) cameraCols[cameraCols.length - 1] = dict.camera_image || 'Camera Image';
+            if (showThumb && cameraCols.length) cameraCols[cameraCols.length - 1] = CURRENT_LANG === 'vi' ? 'Ảnh camera' : (CURRENT_LANG === 'zh' ? '摄像头图片' : 'Camera Image');
             const displayCols = [
                 ...cameraCols,
                 ...(showMap ? ['&#128205;'] : []),
@@ -1191,10 +1191,10 @@
             const cols = dict.cols_map['camera'];
 
             // row = [nvr_name(0), nvr_ip(1), nvr_cameraid(2), name(3), ipaddress(4), hours(5), offlinetime(6), updatedate(7), excludecamera(8), ...]
-            const nvrName = row[0] || '';
+            const nvrName = row[1] || '';
             const cameraName = row[4] || '';
-            const ip = row[1] || '';
-            const id = row[2] || '';
+            const ip = row[2] || '';
+            const id = row[3] || '';
             const ipaddress = row[5] || '';
 
             document.getElementById('edit-modal-title').textContent = dict.edit_exception;
@@ -1227,7 +1227,7 @@
             const dict = window.i18n[CURRENT_LANG];
             console.log("kiểm tra:",EDIT_ROW_DATA);
             const row = EDIT_ROW_DATA;
-            const nvrIp = row[1];
+            const nvrIp = row[2];
             const nvr_cameraid = row[3];
             const ipaddress = row[5];
 
