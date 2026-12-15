@@ -9,7 +9,7 @@
 .dl-open-btn:hover { background: #1a5bb0; }
 
 /* Overlay: nằm dưới hộp đăng nhập (#login-overlay z-index 300) để đăng nhập hiện lên trên */
-.dl-overlay { position: fixed; inset: 0; z-index: 250; background: rgba(0, 0, 0, .6); display: none; align-items: center; justify-content: center; }
+.dl-overlay { position: fixed; inset: 0; z-index: 9500; background: rgba(0, 0, 0, .6); display: none; align-items: center; justify-content: center; }
 .dl-overlay.active { display: flex; }
 .dl-box { width: 96vw; height: 92vh; background: #fff; color: #1f2d3d; border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 12px 40px rgba(0, 0, 0, .45); }
 

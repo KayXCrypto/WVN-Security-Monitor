@@ -1214,3 +1214,10 @@ body {
     box-shadow: 0 0 12px rgba(76, 175, 80, 0.6);
     filter: brightness(1.15);
 }
+
+/* Khi mở Door Layout từ Camera Layout, hộp đăng nhập vẫn phải nằm trên lớp layout. */
+#login-overlay { z-index: 10000; }
+
+
+.btn-camera-thumb { border: 1px solid #c9d6e4; border-radius: 5px; padding: 5px 9px; background: #eef5fb; color: #116A8A; cursor: pointer; font-size: 12px; white-space: nowrap; }
+.btn-camera-thumb:hover { background: #dcecf5; }

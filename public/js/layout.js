@@ -260,6 +260,7 @@
       '<input id="lay-q" type="search" autocomplete="off">' +
       '<button class="lay-btn" id="lay-names"></button>' +
       '<button class="lay-btn" id="lay-pdf" disabled></button>' +
+      '<button class="lay-btn" id="lay-door" type="button" title="Door layout / Upload PDF">🚪 Doors / PDF</button>' +
       '<button class="lay-btn lay-warnbtn" id="lay-next" hidden></button>' +
       '<div class="lay-legend" id="lay-legend"></div>' +
       '<span class="lay-updated" id="lay-updated"></span>' +
@@ -282,7 +283,7 @@
     [
       'overlay', 'title', 'plan', 'q', 'names', 'legend', 'x',
       'vp', 'stage', 'img', 'cones', 'pins', 'note', 'zin',
-      'zout', 'zfit', 'find', 'card', 'pdf', 'next', 'updated'
+      'zout', 'zfit', 'find', 'card', 'pdf', 'door', 'next', 'updated'
     ].forEach(function (k) {
       el[k] = $(k === 'overlay' ? 'lay-overlay' : 'lay-' + k);
     });
@@ -318,6 +319,13 @@
     };
 
     el.pdf.onclick = exportPdf;
+    el.door.onclick = function () {
+      if (window.DoorLayout && typeof window.DoorLayout.open === 'function') {
+        window.DoorLayout.open({ lang: lang });
+      } else {
+        flashNote('Door Layout module is not loaded');
+      }
+    };
 
     el.next.onclick = function () {
       var list = markers.filter(isBad);
@@ -1231,6 +1239,7 @@
     el.names.textContent = t.names;
     el.zfit.title = t.fit;
     el.pdf.textContent = '⬇ ' + t.pdf;
+    if (el.door) el.door.textContent = lang === 'vi' ? '🚪 Cửa từ / Upload PDF' : (lang === 'zh' ? '🚪 门磁 / 上传 PDF' : '🚪 Doors / Upload PDF');
 
     updateNext();
     renderLegend();

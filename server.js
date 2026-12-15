@@ -8,7 +8,7 @@ import fs from 'fs';
 import mqtt from 'mqtt';
 import layoutRouter from './layoutApi.js';
 import doorLayoutRouter from './doorLayoutApi.js';
-import { signToken } from './authToken.js';
+import { signToken, verifyToken } from './authToken.js';
 import ldap from 'ldapjs';
 
 process.env.TZ = 'Asia/Ho_Chi_Minh';
@@ -509,6 +509,50 @@ app.post('/api/login', async (req, res) => {
     } catch (err) {
         console.error(err);
         return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// =================================================
+// Camera thumbnail: chỉ trả ảnh sau khi xác thực LDAP token.
+// Nguồn ảnh: itsec_camera_health.thumb, khóa theo camera IP + NVR IP.
+// =================================================
+app.get('/api/camera-thumb', async (req, res) => {
+    try {
+        const token = verifyToken(String(req.headers['x-auth-token'] || ''));
+        if (!token) return res.status(401).json({ success: false, message: 'Login required' });
+
+        const ip = String(req.query.ip || '').trim().slice(0, 64);
+        const nvrIp = String(req.query.nvr || '').trim().slice(0, 64);
+        if (!ip || !nvrIp) return res.status(400).json({ success: false, message: 'Missing camera IP / NVR IP' });
+
+        const result = await pool.query(
+            'SELECT thumb FROM itsec_camera_health WHERE TRIM(ipaddress::text) = $1 AND TRIM(nvr_ip::text) = $2 LIMIT 1',
+            [ip, nvrIp]
+        );
+        if (!result.rows.length || result.rows[0].thumb == null) {
+            return res.status(404).json({ success: false, message: 'Camera thumbnail not found' });
+        }
+
+        let image = result.rows[0].thumb;
+        if (!Buffer.isBuffer(image)) {
+            const value = String(image);
+            const base64 = value.includes(',') ? value.slice(value.indexOf(',') + 1) : value;
+            image = Buffer.from(base64, 'base64');
+        }
+        if (!image.length) return res.status(404).json({ success: false, message: 'Camera thumbnail is empty' });
+
+        const mime = image[0] === 0x89 && image.subarray(1, 4).toString() === 'PNG'
+            ? 'image/png'
+            : (image[0] === 0xff && image[1] === 0xd8 ? 'image/jpeg' : 'image/jpeg');
+        res.set({
+            'Content-Type': mime,
+            'Cache-Control': 'private, no-store',
+            'X-Content-Type-Options': 'nosniff'
+        });
+        return res.send(image);
+    } catch (err) {
+        logger.error('camera-thumb failed', err.message);
+        return res.status(500).json({ success: false, message: 'Cannot load camera thumbnail' });
     }
 });
 
