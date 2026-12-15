@@ -221,5 +221,12 @@
   transform:scale(var(--inv,1)); transform-origin:center;
 }
 .lay-door-pin:hover { background:#075565; box-shadow:0 0 0 3px rgba(11,114,133,.28),0 2px 8px rgba(0,0,0,.4); }
+.lay-door-pin.door-offline { background:#d93025; outline:2px solid rgba(217,48,37,.35); }
+.lay-door-pin.door-normal { background:#16834a; }
+.lay-door-pin.door-unknown { background:#64748b; }
+.lay-door-pin:active { cursor:grabbing; }
 .lay-viewport.lay-door-mode { cursor:crosshair; }
+.lay-card .lay-btn { margin:8px 6px 0 0; }
+.lay-card .lay-btn.danger { background:#fff0ef; color:#b42318; border-color:#efb0aa; }
+
 .lay-plan-type { margin-right:4px; }
