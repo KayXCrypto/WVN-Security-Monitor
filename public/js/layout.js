@@ -409,6 +409,7 @@
       var my = (e.clientY - r.top - view.ty) / view.s;
 
       if (plan && plan.kind === 'door') {
+        if (e.target && e.target.closest && e.target.closest('.lay-door-pin')) return;
         if (doorMode) addDoorMarker(mx / W, my / H);
         return;
       }
