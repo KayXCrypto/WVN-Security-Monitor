@@ -1088,24 +1088,28 @@
       pin.title = (m.label || m.door_ref || 'Door') + ' — click để sửa / xóa';
       pin.style.left = (Number(m.x) * W) + 'px';
       pin.style.top = (Number(m.y) * H) + 'px';
-      pin.onclick = async function (event) {
+      pin.onclick = function (event) {
         event.stopPropagation();
-        var label = prompt('Tên cửa từ (để trống để xóa):', m.label || m.door_ref || '');
-        if (label === null) return;
-        try {
-          if (!label.trim()) {
-            if (!confirm('Xóa vị trí cửa từ này?')) return;
-            await authRequest('/api/doorlayout/markers/' + m.id, { method: 'DELETE' });
-          } else {
-            await authRequest('/api/doorlayout/markers/' + m.id, {
-              method: 'PUT', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ label: label.trim(), door_ref: label.trim(), x: Number(m.x), y: Number(m.y), note: m.note || '' })
-            });
-          }
-          var data = await getJSON('/api/doorlayout/' + plan.id + '/markers');
-          doorMarkers = data.markers || [];
-          renderDoorMarkers();
-        } catch (err) { flashNote('Không cập nhật được cửa từ: ' + err.message); }
+        var run = async function () {
+          var label = prompt('Tên cửa từ (để trống để xóa):', m.label || m.door_ref || '');
+          if (label === null) return;
+          try {
+            if (!label.trim()) {
+              if (!confirm('Xóa vị trí cửa từ này?')) return;
+              await authRequest('/api/doorlayout/markers/' + m.id, { method: 'DELETE' });
+            } else {
+              await authRequest('/api/doorlayout/markers/' + m.id, {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ label: label.trim(), door_ref: label.trim(), x: Number(m.x), y: Number(m.y), note: m.note || '' })
+              });
+            }
+            var data = await getJSON('/api/doorlayout/' + plan.id + '/markers');
+            doorMarkers = data.markers || [];
+            renderDoorMarkers();
+          } catch (err) { flashNote('Không cập nhật được cửa từ: ' + err.message); }
+        };
+        if (window.requireLogin) window.requireLogin(run);
+        else flashNote('Không tìm thấy chức năng đăng nhập LDAP.');
       };
       el.pins.appendChild(pin);
     });
