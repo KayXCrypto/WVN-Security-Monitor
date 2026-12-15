@@ -2,6 +2,10 @@
 // Đọc cùng DB: camera_map, camera_map_marker, infra_nvr_camera_status, camera_health, camera_locations.
 // Chỉ đọc (xem layout). Việc vẽ/sửa layout vẫn làm ở app Flask.
 import express from 'express';
+import { verifyToken } from './authToken.js';
+import { pdfToPng } from './doorLayoutApi.js';
+const MAX_PDF_BYTES = 50 * 1024 * 1024;
+const DOOR_DDL = `CREATE TABLE IF NOT EXISTS itsec_camera_map_door_marker (id SERIAL PRIMARY KEY, map_id INT NOT NULL REFERENCES itsec_camera_map(id) ON DELETE CASCADE, door_ref TEXT NOT NULL DEFAULT '', label TEXT NOT NULL DEFAULT '', x DOUBLE PRECISION NOT NULL, y DOUBLE PRECISION NOT NULL, note TEXT NOT NULL DEFAULT '', created_by TEXT, updated_by TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now()); CREATE INDEX IF NOT EXISTS idx_camera_map_door_marker_map ON itsec_camera_map_door_marker(map_id);`;
 
 const CAMERA_KEY = `CASE WHEN COALESCE(c.serial,'') <> '' THEN c.serial
                          ELSE 'ip:' || host(c.camera_ip::inet) END`;
