@@ -1056,23 +1056,27 @@
     else flashNote('Không tìm thấy chức năng đăng nhập LDAP.');
   }
 
-  async function addDoorMarker(x, y) {
+  function addDoorMarker(x, y) {
     if (!plan || plan.kind !== 'door') return;
-    var label = prompt('Tên / mã cửa từ:', 'Cửa từ ' + (doorMarkers.length + 1));
-    if (!label || !label.trim()) return;
-    try {
-      await authRequest('/api/doorlayout/' + plan.id + '/markers', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ label: label.trim(), door_ref: label.trim(), x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) })
-      });
-      var data = await getJSON('/api/doorlayout/' + plan.id + '/markers');
-      doorMarkers = data.markers || [];
-      renderDoorMarkers();
-      flashNote('Đã lưu vị trí cửa từ.');
-    } catch (err) {
-      flashNote('Không lưu được cửa từ: ' + err.message);
-    }
+    var run = async function () {
+      var label = prompt('Tên / mã cửa từ:', 'Cửa từ ' + (doorMarkers.length + 1));
+      if (!label || !label.trim()) return;
+      try {
+        await authRequest('/api/doorlayout/' + plan.id + '/markers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ label: label.trim(), door_ref: label.trim(), x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) })
+        });
+        var data = await getJSON('/api/doorlayout/' + plan.id + '/markers');
+        doorMarkers = data.markers || [];
+        renderDoorMarkers();
+        flashNote('Đã lưu vị trí cửa từ.');
+      } catch (err) {
+        flashNote('Không lưu được cửa từ: ' + err.message);
+      }
+    };
+    if (window.requireLogin) window.requireLogin(run);
+    else flashNote('Không tìm thấy chức năng đăng nhập LDAP.');
   }
 
   function renderDoorMarkers() {
