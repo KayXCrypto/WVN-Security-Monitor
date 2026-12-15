@@ -1079,7 +1079,17 @@
     el.pins.querySelectorAll('.lay-door-pin').forEach(function (node) { node.remove(); });
     doorMarkers.forEach(function (m) {
       var status = m.status || 'unknown';
-      var pin = mk('button', 'lay-door-pin door-' + status, '🚪');
+      var pin = mk('button', 'lay-door-pin door-' + status);
+      pin.innerHTML =
+        '<svg class="lay-door-svg" viewBox="0 0 100 100" aria-hidden="true" focusable="false">' +
+          '<circle cx="50" cy="50" r="46" />' +
+          '<rect x="25" y="25" width="50" height="50" rx="6" />' +
+          '<path d="M45 39a5 5 0 0 1 10 0v4h-10z" />' +
+          '<path d="M35 60c0-12 6-21 15-21s15 9 15 21l4 9H31z" />' +
+          '<path d="M35 58h30M34 63h32M31 69h38" />' +
+          '<path d="M45 69c0 5 2 8 5 8s5-3 5-8" />' +
+          '<path d="M34 43c-5 1-8 5-9 10M66 43c5 1 8 5 9 10M37 38c-7 2-12 7-14 14M63 38c7 2 12 7 14 14" />' +
+        '</svg>';
       pin.type = 'button';
       pin.style.left = (Number(m.x) * W) + 'px';
       pin.style.top = (Number(m.y) * H) + 'px';
