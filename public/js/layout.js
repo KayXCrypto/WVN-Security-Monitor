@@ -969,6 +969,11 @@
     el.vp.classList.remove('lay-door-mode');
     doorMarkers = [];
     selId = null;
+    var doorPlanActive = plan.kind === 'door';
+    el.legend.style.display = doorPlanActive ? 'none' : '';
+    el.q.disabled = doorPlanActive;
+    el.names.disabled = doorPlanActive;
+    el.next.hidden = doorPlanActive;
 
     el.card.classList.remove('open');
 
@@ -1007,7 +1012,7 @@
       fit();
       applyNames();
 
-      el.pdf.disabled = false;
+      el.pdf.disabled = plan.kind === 'door';
     }).catch(function (e) {
       el.note.textContent = T().loadFail + ': ' + e.message;
     });
