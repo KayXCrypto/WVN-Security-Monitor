@@ -322,8 +322,8 @@
     };
 
     el.pdf.onclick = exportPdf;
-    el.upload.onclick = function () { el.pdfFile.value = ''; el.pdfFile.click(); };
-    el.pdfFile.onchange = uploadNewDoorPlan;
+    el.upload.onclick = function () { el['pdf-file'].value = ''; el['pdf-file'].click(); };
+    el['pdf-file'].onchange = uploadNewDoorPlan;
     el['door-mode'].onclick = function () {
       if (!plan || plan.kind !== 'door') return;
       doorMode = !doorMode;
@@ -906,7 +906,7 @@
 
     var cur = plan &&
       (plans.filter(function (x) {
-        return x.id === plan.id;
+        return x.id === plan.id && x.kind === plan.kind;
       })[0] || plan);
 
     if (cur)
