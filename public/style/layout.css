@@ -212,3 +212,14 @@
 .lay-pin.picerr svg:not(.lay-pin-fx) {
   display: none;
 }
+/* Magnetic-door markers displayed in the Camera Layout stage */
+.lay-door-pin {
+  position:absolute; z-index:8; width:30px; height:30px; margin:-15px 0 0 -15px;
+  border:2px solid #fff; border-radius:50%; background:#0b7285; color:#fff;
+  box-shadow:0 1px 6px rgba(0,0,0,.45); cursor:pointer; font-size:17px;
+  display:flex; align-items:center; justify-content:center;
+  transform:scale(var(--inv,1)); transform-origin:center;
+}
+.lay-door-pin:hover { background:#075565; box-shadow:0 0 0 3px rgba(11,114,133,.28),0 2px 8px rgba(0,0,0,.4); }
+.lay-viewport.lay-door-mode { cursor:crosshair; }
+.lay-plan-type { margin-right:4px; }

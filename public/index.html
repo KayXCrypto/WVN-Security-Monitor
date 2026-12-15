@@ -6,7 +6,7 @@
     <title>WVN Security Equipment Status Monitoring Dashboard</title>
     <link rel="icon" type="image/png" href="./images/logo.png">
     <link rel="stylesheet" href="./style/index.css?v=10">
-    <link rel="stylesheet" href="./style/layout.css?v=7">
+    <link rel="stylesheet" href="./style/layout.css?v=8">
     <link rel="stylesheet" href="./style/process.css?v=2">
     <link rel="stylesheet" href="./style/door_layout.css?v=2">
 
@@ -369,7 +369,7 @@
 
     <script src="./languages.js?v=9"></script>
     <script src="./js/mqtt.min.js"></script>
-    <script src="./js/layout.js?v=9"></script>
+    <script src="./js/layout.js?v=10"></script>
     <script>window.PROCESS_FLASK_URL = 'https://wvnitsec.wistron.com/camera_offline/?status=Not%20Start';</script>
     <script>window.MONITOR_FLASK_URL = 'https://10.69.22.130/camera_map';</script>
     <script src="./js/process.js?v=2"></script>
@@ -1027,6 +1027,8 @@
             PENDING_LOGIN_CB = cb;
             openLoginModal(null, null);
         }
+        window.requireLogin = requireLogin;
+        window.getAuthToken = getAuthToken;
 
         // Xem ảnh camera: luôn yêu cầu LDAP login trước khi gọi API lấy thumb.
         async function openCameraThumb(button) {
