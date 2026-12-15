@@ -173,23 +173,44 @@ export default function doorLayoutRouter(pool, logger = console, opts = {}) {
         const { rows } = await pool.query(
             `SELECT id, map_id, door_ref, label, x, y, note FROM itsec_camera_map_door_marker WHERE map_id = $1 ORDER BY id`, [id]);
 
-        // Trạng thái từ câu SQL trong config.json (queries.door_status): trả các cột  ref, status
-        let statusMap = null;
-        if (statusSql) {
-            try {
-                statusMap = new Map();
-                (await pool.query(statusSql)).rows.forEach((s) => statusMap.set(normRef(s.ref), normStatus(s.status)));
-            } catch (e) {
-                statusMap = null;
-                logger.error?.('[doorlayout] queries.door_status lỗi: ' + e.message);
+        // Mapping door_ref = ipaddress trong itsec_magnetdoor_offline.
+        // Có thể override bằng queries.door_status (phải trả ref, name, ipaddress, status, offlineminute, offlinetime, updatedate).
+        let infoMap = new Map();
+        try {
+            if (statusSql) {
+                const mapped = (await pool.query(statusSql)).rows;
+                mapped.forEach((item) => infoMap.set(normRef(item.ref), item));
+            } else if (rows.length) {
+                const refs = rows.map((m) => String(m.door_ref || '').trim()).filter(Boolean);
+                if (refs.length) {
+                    const info = await pool.query(
+                        `SELECT ipaddress AS ref, name, ipaddress, status,
+                                round(offlineminute::numeric / 60, 1) AS hours,
+                                TO_CHAR(offlinetime, 'YYYY-MM-DD HH24:MI:SS') AS offlinetime,
+                                TO_CHAR(updatedate, 'YYYY-MM-DD HH24:MI:SS') AS updatedate
+                           FROM itsec_magnetdoor_offline
+                          WHERE ipaddress::text = ANY($1::text[])
+                          ORDER BY updatedate DESC`,
+                        [refs]
+                    );
+                    info.rows.forEach((item) => {
+                        const key = normRef(item.ref);
+                        if (!infoMap.has(key)) infoMap.set(key, item);
+                    });
+                }
             }
+        } catch (e) {
+            logger.error?.('[doorlayout] mapping magnet door lỗi: ' + e.message);
         }
         res.json({
             ok: true,
-            markers: rows.map((m) => ({
-                ...m,
-                status: statusMap ? (statusMap.get(normRef(m.door_ref)) || 'unknown') : 'unknown'
-            }))
+            markers: rows.map((m) => {
+                const info = infoMap.get(normRef(m.door_ref)) || {};
+                return {
+                    ...m, ...info,
+                    status: info.status == null ? 'unknown' : (String(info.status) === '1' ? 'normal' : 'offline')
+                };
+            })
         });
     }));
 
