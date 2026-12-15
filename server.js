@@ -526,7 +526,7 @@ app.get('/api/camera-thumb', async (req, res) => {
         if (!ip || !nvrIp) return res.status(400).json({ success: false, message: 'Missing camera IP / NVR IP' });
 
         const result = await pool.query(
-            'SELECT thumb FROM itsec_camera_health WHERE TRIM(ipaddress::text) = $1 AND TRIM(nvr_ip::text) = $2 LIMIT 1',
+            'SELECT thumb FROM itsec_camera_health WHERE TRIM(camera_ip::text) = $1 AND TRIM(nvr_ip::text) = $2 LIMIT 1',
             [ip, nvrIp]
         );
         if (!result.rows.length || result.rows[0].thumb == null) {
