@@ -14,20 +14,22 @@ import { verifyToken } from './authToken.js';
 const MAX_PDF_BYTES = 50 * 1024 * 1024;
 
 const DDL = `
-CREATE TABLE IF NOT EXISTS itsec_door_map (
-    id SERIAL PRIMARY KEY, name TEXT NOT NULL, building TEXT NOT NULL DEFAULT '', sort_order INT NOT NULL DEFAULT 0,
-    width INT NOT NULL, height INT NOT NULL, mime TEXT NOT NULL DEFAULT 'image/png', image BYTEA NOT NULL,
-    image_rev INT NOT NULL DEFAULT 1, source_pdf BYTEA, created_by TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+CREATE TABLE IF NOT EXISTS itsec_camera_map_door_marker (
+    id SERIAL PRIMARY KEY,
+    map_id INT NOT NULL REFERENCES itsec_camera_map(id) ON DELETE CASCADE,
+    door_ref TEXT NOT NULL DEFAULT '',
+    label TEXT NOT NULL DEFAULT '',
+    x DOUBLE PRECISION NOT NULL CHECK (x >= 0 AND x <= 1),
+    y DOUBLE PRECISION NOT NULL CHECK (y >= 0 AND y <= 1),
+    note TEXT NOT NULL DEFAULT '',
+    created_by TEXT,
+    updated_by TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-CREATE TABLE IF NOT EXISTS itsec_door_map_marker (
-    id SERIAL PRIMARY KEY, map_id INT NOT NULL REFERENCES itsec_door_map(id) ON DELETE CASCADE,
-    door_ref TEXT NOT NULL DEFAULT '', label TEXT NOT NULL DEFAULT '',
-    x DOUBLE PRECISION NOT NULL, y DOUBLE PRECISION NOT NULL, note TEXT NOT NULL DEFAULT '',
-    created_by TEXT, updated_by TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS idx_door_marker_map ON itsec_door_map_marker(map_id);`;
+CREATE INDEX IF NOT EXISTS idx_camera_map_door_marker_map
+    ON itsec_camera_map_door_marker(map_id);
+`;
 
 const OFFLINE = new Set(['offline', '0', 'abnormal', 'error', 'fault', 'disconnected', 'down', 'false', 'f']);
 const ONLINE = new Set(['online', '1', 'normal', 'ok', 'connected', 'up', 'true', 't']);
@@ -123,7 +125,7 @@ export default function doorLayoutRouter(pool, logger = console, opts = {}) {
     const r = express.Router();
     const statusSql = opts.statusSql || '';
 
-    pool.query(DDL).catch((e) => logger.error?.('[doorlayout] không tạo được bảng (chạy sql/door_layout.sql bằng tài khoản quản trị): ' + e.message));
+    pool.query(DDL).catch((e) => logger.error?.('[doorlayout] không tạo được bảng itsec_camera_map_door_marker: ' + e.message));
 
     const safe = (fn) => async (req, res) => {
         try { await fn(req, res); }
@@ -146,8 +148,8 @@ export default function doorLayoutRouter(pool, logger = console, opts = {}) {
         const { rows } = await pool.query(`
             SELECT m.id, m.name, m.building, m.sort_order, m.width, m.height, m.mime,
                    EXTRACT(EPOCH FROM m.updated_at)::bigint AS version, m.image_rev,
-                   (SELECT COUNT(*) FROM itsec_door_map_marker k WHERE k.map_id = m.id)::int AS pins
-            FROM itsec_door_map m
+                   (SELECT COUNT(*) FROM itsec_camera_map_door_marker k WHERE k.map_id = m.id)::int AS pins
+            FROM itsec_camera_map m
             ORDER BY m.building, m.sort_order, m.name`);
         res.json({ ok: true, maps: rows.map((m) => ({ ...m, version: num(m.version) })) });
     }));
@@ -156,7 +158,7 @@ export default function doorLayoutRouter(pool, logger = console, opts = {}) {
         const id = Number(req.params.id);
         if (!Number.isInteger(id)) return res.sendStatus(400);
         const { rows } = await pool.query(
-            `SELECT image, mime, image_rev, EXTRACT(EPOCH FROM updated_at)::bigint AS v FROM itsec_door_map WHERE id = $1`, [id]);
+            `SELECT image, mime, image_rev, EXTRACT(EPOCH FROM updated_at)::bigint AS v FROM itsec_camera_map WHERE id = $1`, [id]);
         if (!rows.length) return res.sendStatus(404);
         const { image, mime, image_rev, v } = rows[0];
         const etag = `"door${id}-${image_rev}-${v}"`;
@@ -169,7 +171,7 @@ export default function doorLayoutRouter(pool, logger = console, opts = {}) {
         const id = Number(req.params.id);
         if (!Number.isInteger(id)) return res.status(400).json({ ok: false, error: 'bad id' });
         const { rows } = await pool.query(
-            `SELECT id, map_id, door_ref, label, x, y, note FROM itsec_door_map_marker WHERE map_id = $1 ORDER BY id`, [id]);
+            `SELECT id, map_id, door_ref, label, x, y, note FROM itsec_camera_map_door_marker WHERE map_id = $1 ORDER BY id`, [id]);
 
         // Trạng thái từ câu SQL trong config.json (queries.door_status): trả các cột  ref, status
         let statusMap = null;
@@ -206,9 +208,9 @@ export default function doorLayoutRouter(pool, logger = console, opts = {}) {
 
         if (replaceId) {
             const up = await pool.query(
-                `UPDATE itsec_door_map SET image = $1, width = $2, height = $3, mime = 'image/png', source_pdf = $4,
-                        image_rev = image_rev + 1, updated_at = now() WHERE id = $5 RETURNING id`,
-                [img.data, img.width, img.height, pdf, replaceId]);
+                `UPDATE itsec_camera_map SET image = $1, width = $2, height = $3, mime = 'image/png',
+                        image_rev = COALESCE(image_rev, 0) + 1, updated_at = now() WHERE id = $4 RETURNING id`,
+                [img.data, img.width, img.height, replaceId]);
             if (!up.rows.length) return res.status(404).json({ ok: false, error: 'Không tìm thấy layout cần thay' });
             logger.info?.(`[doorlayout] ${req.user} thay ảnh layout #${replaceId} (${img.width}x${img.height})`);
             return res.json({ ok: true, id: replaceId, width: img.width, height: img.height });
@@ -217,9 +219,9 @@ export default function doorLayoutRouter(pool, logger = console, opts = {}) {
         const name = text(req.query.name, 100);
         if (!name) return res.status(400).json({ ok: false, error: 'Thiếu tên layout' });
         const ins = await pool.query(
-            `INSERT INTO itsec_door_map (name, building, width, height, mime, image, source_pdf, created_by)
-             VALUES ($1, $2, $3, $4, 'image/png', $5, $6, $7) RETURNING id`,
-            [name, text(req.query.building, 100), img.width, img.height, img.data, pdf, req.user]);
+            `INSERT INTO itsec_camera_map (name, building, width, height, mime, image, image_rev, updated_at)
+             VALUES ($1, $2, $3, $4, 'image/png', $5, 1, now()) RETURNING id`,
+            [name, text(req.query.building, 100), img.width, img.height, img.data]);
         logger.info?.(`[doorlayout] ${req.user} tạo layout #${ins.rows[0].id} "${name}" (${img.width}x${img.height})`);
         res.json({ ok: true, id: ins.rows[0].id, width: img.width, height: img.height });
     }));
@@ -231,7 +233,7 @@ export default function doorLayoutRouter(pool, logger = console, opts = {}) {
         const name = text(req.body?.name, 100);
         if (!name) return res.status(400).json({ ok: false, error: 'Thiếu tên layout' });
         const up = await pool.query(
-            `UPDATE itsec_door_map SET name = $1, building = $2, updated_at = now() WHERE id = $3 RETURNING id`,
+            `UPDATE itsec_camera_map SET name = $1, building = $2, updated_at = now() WHERE id = $3 RETURNING id`,
             [name, text(req.body?.building, 100), id]);
         if (!up.rows.length) return res.status(404).json({ ok: false, error: 'Không tìm thấy layout' });
         res.json({ ok: true });
@@ -240,7 +242,7 @@ export default function doorLayoutRouter(pool, logger = console, opts = {}) {
     r.delete('/:id', auth, safe(async (req, res) => {
         const id = Number(req.params.id);
         if (!Number.isInteger(id)) return res.status(400).json({ ok: false, error: 'bad id' });
-        const del = await pool.query(`DELETE FROM itsec_door_map WHERE id = $1 RETURNING id`, [id]);
+        const del = await pool.query(`DELETE FROM itsec_camera_map WHERE id = $1 RETURNING id`, [id]);
         if (!del.rows.length) return res.status(404).json({ ok: false, error: 'Không tìm thấy layout' });
         logger.info?.(`[doorlayout] ${req.user} xóa layout #${id}`);
         res.json({ ok: true });
@@ -259,8 +261,8 @@ export default function doorLayoutRouter(pool, logger = console, opts = {}) {
         const m = readMarker(req.body);
         if (!m) return res.status(400).json({ ok: false, error: 'Vị trí không hợp lệ' });
         const ins = await pool.query(
-            `INSERT INTO itsec_door_map_marker (map_id, door_ref, label, x, y, note, created_by, updated_by)
-             SELECT id, $2, $3, $4, $5, $6, $7, $7 FROM itsec_door_map WHERE id = $1 RETURNING id`,
+            `INSERT INTO itsec_camera_map_door_marker (map_id, door_ref, label, x, y, note, created_by, updated_by)
+             SELECT id, $2, $3, $4, $5, $6, $7, $7 FROM itsec_camera_map WHERE id = $1 RETURNING id`,
             [id, m.door_ref, m.label, m.x, m.y, m.note, req.user]);
         if (!ins.rows.length) return res.status(404).json({ ok: false, error: 'Không tìm thấy layout' });
         res.json({ ok: true, id: ins.rows[0].id });
@@ -272,7 +274,7 @@ export default function doorLayoutRouter(pool, logger = console, opts = {}) {
         const m = readMarker(req.body);
         if (!m) return res.status(400).json({ ok: false, error: 'Vị trí không hợp lệ' });
         const up = await pool.query(
-            `UPDATE itsec_door_map_marker SET door_ref = $1, label = $2, x = $3, y = $4, note = $5,
+            `UPDATE itsec_camera_map_door_marker SET door_ref = $1, label = $2, x = $3, y = $4, note = $5,
                     updated_by = $6, updated_at = now() WHERE id = $7 RETURNING id`,
             [m.door_ref, m.label, m.x, m.y, m.note, req.user, mid]);
         if (!up.rows.length) return res.status(404).json({ ok: false, error: 'Không tìm thấy cửa từ' });
@@ -282,7 +284,7 @@ export default function doorLayoutRouter(pool, logger = console, opts = {}) {
     r.delete('/markers/:mid', auth, safe(async (req, res) => {
         const mid = Number(req.params.mid);
         if (!Number.isInteger(mid)) return res.status(400).json({ ok: false, error: 'bad id' });
-        const del = await pool.query(`DELETE FROM itsec_door_map_marker WHERE id = $1 RETURNING id`, [mid]);
+        const del = await pool.query(`DELETE FROM itsec_camera_map_door_marker WHERE id = $1 RETURNING id`, [mid]);
         if (!del.rows.length) return res.status(404).json({ ok: false, error: 'Không tìm thấy cửa từ' });
         res.json({ ok: true });
     }));
