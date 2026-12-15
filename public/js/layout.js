@@ -994,6 +994,95 @@
     });
   }
 
+
+  function authRequest(url, options) {
+    options = options || {};
+    options.headers = Object.assign({}, options.headers || {}, { 'X-Auth-Token': window.getAuthToken ? window.getAuthToken() : '' });
+    return fetch(url, options).then(async function (r) {
+      var data = {};
+      try { data = await r.json(); } catch (_) {}
+      if (!r.ok) throw new Error(data.error || data.message || ('HTTP ' + r.status));
+      return data;
+    });
+  }
+
+  function uploadNewDoorPlan(event) {
+    var file = event.target.files && event.target.files[0];
+    if (!file) return;
+    if (!/\.pdf$/i.test(file.name) || (file.type && file.type !== 'application/pdf')) {
+      flashNote('Chỉ hỗ trợ file PDF.');
+      return;
+    }
+    var name = prompt('Tên mặt bằng mới:', file.name.replace(/\.pdf$/i, ''));
+    if (!name || !name.trim()) return;
+    var building = prompt('Tòa nhà / khu vực (có thể để trống):', plan && plan.building || '') || '';
+    var run = async function () {
+      try {
+        el.note.textContent = 'Đang tải PDF và chuyển đổi trang đầu…';
+        var url = '/api/doorlayout/upload?name=' + encodeURIComponent(name.trim()) + '&building=' + encodeURIComponent(building.trim()) + '&page=1&size=4000';
+        var result = await authRequest(url, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: file });
+        await reload(false);
+        await openPlan(result.id, 'door');
+        flashNote('Đã tạo mặt bằng mới: ' + name.trim());
+      } catch (err) {
+        flashNote('Không tạo được mặt bằng: ' + err.message);
+      }
+    };
+    if (window.requireLogin) window.requireLogin(run);
+    else flashNote('Không tìm thấy chức năng đăng nhập LDAP.');
+  }
+
+  async function addDoorMarker(x, y) {
+    if (!plan || plan.kind !== 'door') return;
+    var label = prompt('Tên / mã cửa từ:', 'Cửa từ ' + (doorMarkers.length + 1));
+    if (!label || !label.trim()) return;
+    try {
+      await authRequest('/api/doorlayout/' + plan.id + '/markers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label: label.trim(), door_ref: label.trim(), x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) })
+      });
+      var data = await getJSON('/api/doorlayout/' + plan.id + '/markers');
+      doorMarkers = data.markers || [];
+      renderDoorMarkers();
+      flashNote('Đã lưu vị trí cửa từ.');
+    } catch (err) {
+      flashNote('Không lưu được cửa từ: ' + err.message);
+    }
+  }
+
+  function renderDoorMarkers() {
+    if (!el.pins) return;
+    el.pins.querySelectorAll('.lay-door-pin').forEach(function (node) { node.remove(); });
+    doorMarkers.forEach(function (m) {
+      var pin = mk('button', 'lay-door-pin', '🚪');
+      pin.type = 'button';
+      pin.title = (m.label || m.door_ref || 'Door') + ' — click để sửa / xóa';
+      pin.style.left = (Number(m.x) * W) + 'px';
+      pin.style.top = (Number(m.y) * H) + 'px';
+      pin.onclick = async function (event) {
+        event.stopPropagation();
+        var label = prompt('Tên cửa từ (để trống để xóa):', m.label || m.door_ref || '');
+        if (label === null) return;
+        try {
+          if (!label.trim()) {
+            if (!confirm('Xóa vị trí cửa từ này?')) return;
+            await authRequest('/api/doorlayout/markers/' + m.id, { method: 'DELETE' });
+          } else {
+            await authRequest('/api/doorlayout/markers/' + m.id, {
+              method: 'PUT', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ label: label.trim(), door_ref: label.trim(), x: Number(m.x), y: Number(m.y), note: m.note || '' })
+            });
+          }
+          var data = await getJSON('/api/doorlayout/' + plan.id + '/markers');
+          doorMarkers = data.markers || [];
+          renderDoorMarkers();
+        } catch (err) { flashNote('Không cập nhật được cửa từ: ' + err.message); }
+      };
+      el.pins.appendChild(pin);
+    });
+  }
+
   function reload(first) {
     return getJSON(API + '/maps').then(function (j) {
       plans = j.maps;
