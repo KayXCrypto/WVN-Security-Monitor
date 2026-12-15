@@ -1134,7 +1134,7 @@
         cur.version !== plan.version ||
         cur.image_rev !== plan.image_rev
       ) {
-        return openPlan(cur.id);
+        return openPlan(cur.id, cur.kind);
       }
 
       plan = cur;
