@@ -325,7 +325,7 @@
     el.upload.onclick = function () { el['pdf-file'].value = ''; el['pdf-file'].click(); };
     el['pdf-file'].onchange = uploadNewDoorPlan;
     el['door-mode'].onclick = function () {
-      if (!plan || plan.kind !== 'door') return;
+      if (!plan) return;
       doorMode = !doorMode;
       el['door-mode'].classList.toggle('on', doorMode);
       el['door-mode'].textContent = doorMode ? '✓ Click map to place door' : '＋ Add Magnetic Door';
@@ -408,11 +408,8 @@
       var mx = (e.clientX - r.left - view.tx) / view.s;
       var my = (e.clientY - r.top - view.ty) / view.s;
 
-      if (plan && plan.kind === 'door') {
-        if (e.target && e.target.closest && e.target.closest('.lay-door-pin')) return;
-        if (doorMode) addDoorMarker(mx / W, my / H);
-        return;
-      }
+      if (e.target && e.target.closest && e.target.closest('.lay-door-pin')) return;
+      if (doorMode && plan) { addDoorMarker(mx / W, my / H); return; }
 
       var best = null, bestD = 18 / view.s;
 
@@ -617,7 +614,7 @@
       plan.not_online = problems;
 
       var pe = plans.filter(function (x) {
-        return x.id === plan.id && x.kind === plan.kind;
+        return x.id === plan.id;
       })[0];
 
       if (pe) pe.not_online = problems;
@@ -886,7 +883,6 @@
   }
 
   function fillPlanLabel(node, p) {
-    if (p.kind === 'door') node.appendChild(mk('b', 'lay-plan-type', '🚪 '));
     node.appendChild(
       document.createTextNode(p.name + ' (' + p.pins)
     );
@@ -907,7 +903,7 @@
 
     var cur = plan &&
       (plans.filter(function (x) {
-        return x.id === plan.id && x.kind === plan.kind;
+        return x.id === plan.id;
       })[0] || plan);
 
     if (cur)
@@ -935,14 +931,14 @@
 
       var it = mk(
         'div',
-        'lay-dd-item' + (plan && plan.id === p.id && plan.kind === p.kind ? ' sel' : '')
+        'lay-dd-item' + (plan && plan.id === p.id ? ' sel' : '')
       );
 
       fillPlanLabel(it, p);
 
       it.onclick = function () {
         el.planList.classList.remove('open');
-        openPlan(p.id, p.kind);
+        openPlan(p.id);
       };
 
       el.planList.appendChild(it);
@@ -951,29 +947,26 @@
     setPlanBtn();
   }
 
-  function openPlan(id, kind) {
-    kind = kind || 'camera';
-    var p = plans.filter(function (x) {
-      return x.id === id && (x.kind || 'camera') === kind;
-    })[0];
+  function openPlan(id) {
+    var p = plans.filter(function (x) { return x.id === id; })[0];
 
     if (!p)
       return Promise.resolve();
 
     plan = p;
-    plan.kind = plan.kind || 'camera';
+    plan.kind = 'camera';
     doorMode = false;
-    el['door-mode'].disabled = plan.kind !== 'door';
+    el['door-mode'].disabled = false;
     el['door-mode'].classList.remove('on');
     el['door-mode'].textContent = '＋ Add Magnetic Door';
     el.vp.classList.remove('lay-door-mode');
     doorMarkers = [];
     selId = null;
-    var doorPlanActive = plan.kind === 'door';
-    el.legend.style.display = doorPlanActive ? 'none' : '';
-    el.q.disabled = doorPlanActive;
-    el.names.disabled = doorPlanActive;
-    el.next.hidden = doorPlanActive;
+    var doorPlanActive = false;
+    el.legend.style.display = '';
+    el.q.disabled = false;
+    el.names.disabled = false;
+    el.next.hidden = false;
 
     el.card.classList.remove('open');
 
@@ -996,14 +989,13 @@
       el.img.onerror = res;
     });
 
-    var imageApi = plan.kind === 'door' ? '/api/doorlayout/' + p.id + '/image' : API + '/' + p.id + '/image';
-    var markerApi = plan.kind === 'door' ? '/api/doorlayout/' + p.id + '/markers' : API + '/' + p.id + '/markers';
-    el.img.src = imageApi + '?v=' + p.version + '.' + p.image_rev;
+    var markerApi = API + '/' + p.id + '/markers';
+    el.img.src = API + '/' + p.id + '/image?v=' + p.version + '.' + p.image_rev;
 
-    return Promise.all([getJSON(markerApi), imgReady]).then(function (r) {
+    return Promise.all([getJSON(markerApi), getJSON('/api/doorlayout/' + p.id + '/markers'), imgReady]).then(function (r) {
       if (token !== loadToken) return;
-      if (plan.kind === 'door') { doorMarkers = r[0].markers || []; markers = []; }
-      else { markers = r[0].markers || []; doorMarkers = []; }
+      markers = r[0].markers || [];
+      doorMarkers = r[1].markers || [];
 
       el.note.textContent = '';
 
@@ -1012,7 +1004,7 @@
       fit();
       applyNames();
 
-      el.pdf.disabled = plan.kind === 'door';
+      el.pdf.disabled = false;
     }).catch(function (e) {
       el.note.textContent = T().loadFail + ': ' + e.message;
     });
@@ -1046,7 +1038,7 @@
         var url = '/api/doorlayout/upload?name=' + encodeURIComponent(name.trim()) + '&building=' + encodeURIComponent(building.trim()) + '&page=1&size=4000';
         var result = await authRequest(url, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: file });
         await reload(false);
-        await openPlan(result.id, 'door');
+        await openPlan(result.id);
         flashNote('Đã tạo mặt bằng mới: ' + name.trim());
       } catch (err) {
         flashNote('Không tạo được mặt bằng: ' + err.message);
@@ -1057,7 +1049,7 @@
   }
 
   function addDoorMarker(x, y) {
-    if (!plan || plan.kind !== 'door') return;
+    if (!plan) return;
     var run = async function () {
       var label = prompt('Tên / mã cửa từ:', 'Cửa từ ' + (doorMarkers.length + 1));
       if (!label || !label.trim()) return;
@@ -1116,10 +1108,8 @@
   }
 
   function reload(first) {
-    return Promise.all([getJSON(API + '/maps'), getJSON('/api/doorlayout/maps')]).then(function (all) {
-      var j = all[0], d = all[1];
-      plans = (j.maps || []).map(function (p) { return Object.assign({}, p, { kind: 'camera' }); })
-        .concat((d.maps || []).map(function (p) { return Object.assign({}, p, { kind: 'door' }); }));
+    return getJSON(API + '/maps').then(function (j) {
+      plans = (j.maps || []).map(function (p) { return Object.assign({}, p, { kind: 'camera' }); });
 
       updatedAt = j.updated || updatedAt;
       renderUpdated();
@@ -1135,29 +1125,27 @@
       el.stage.style.display = '';
 
       if (first || !plan)
-        return openPlan(plans[0].id, plans[0].kind);
+        return openPlan(plans[0].id);
 
-      var cur = plans.filter(function (x) {
-        return x.id === plan.id && x.kind === plan.kind;
-      })[0];
+      var cur = plans.filter(function (x) { return x.id === plan.id; })[0];
 
       if (!cur)
-        return openPlan(plans[0].id, plans[0].kind);
+        return openPlan(plans[0].id);
 
       if (
         cur.version !== plan.version ||
         cur.image_rev !== plan.image_rev
       ) {
-        return openPlan(cur.id, cur.kind);
+        return openPlan(cur.id);
       }
 
       plan = cur;
       fillPlanSelect();
 
-      var markerApi = cur.kind === 'door' ? '/api/doorlayout/' + cur.id + '/markers' : API + '/' + cur.id + '/markers';
-      return getJSON(markerApi).then(function (r) {
-          if (cur.kind === 'door') { doorMarkers = r.markers || []; markers = []; }
-          else { markers = r.markers || []; doorMarkers = []; }
+      var markerApi = API + '/' + cur.id + '/markers';
+      return Promise.all([getJSON(markerApi), getJSON('/api/doorlayout/' + cur.id + '/markers')]).then(function (r) {
+          markers = r[0].markers || [];
+          doorMarkers = r[1].markers || [];
 
           drawAll();
           renderDoorMarkers();
