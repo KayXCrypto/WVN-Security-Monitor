@@ -513,46 +513,76 @@ app.post('/api/login', async (req, res) => {
 });
 
 // =================================================
-// Camera thumbnail: chỉ trả ảnh sau khi xác thực LDAP token.
-// Nguồn ảnh: itsec_camera_health.thumb, khóa theo camera IP + NVR IP.
+// Camera image: LDAP-protected proxy to the camera image service.
+// Camera IP is used only to locate nvr_ip + channel in itsec_camera_health.
 // =================================================
-app.get('/api/camera-thumb', async (req, res) => {
+app.get('/api/camera-image', async (req, res) => {
     try {
         const token = verifyToken(String(req.headers['x-auth-token'] || ''));
         if (!token) return res.status(401).json({ success: false, message: 'Login required' });
 
-        const ip = String(req.query.ip || '').trim().slice(0, 64);
+        const cameraIp = String(req.query.ip || '').trim().slice(0, 64);
         const nvrIp = String(req.query.nvr || '').trim().slice(0, 64);
-        if (!ip || !nvrIp) return res.status(400).json({ success: false, message: 'Missing camera IP / NVR IP' });
+        if (!cameraIp || !nvrIp) {
+            return res.status(400).json({ success: false, message: 'Missing camera IP / NVR IP' });
+        }
 
         const result = await pool.query(
-            'SELECT thumb FROM itsec_camera_health WHERE TRIM(camera_ip::text) = $1 AND TRIM(nvr_ip::text) = $2 LIMIT 1',
-            [ip, nvrIp]
+            `SELECT nvr_ip, channel
+               FROM itsec_camera_health
+              WHERE TRIM(camera_ip::text) = $1
+                AND TRIM(nvr_ip::text) = $2
+                AND channel IS NOT NULL
+              LIMIT 1`,
+            [cameraIp, nvrIp]
         );
-        if (!result.rows.length || result.rows[0].thumb == null) {
-            return res.status(404).json({ success: false, message: 'Camera thumbnail not found' });
+
+        if (!result.rows.length) {
+            return res.status(404).json({ success: false, message: 'Camera channel not found in itsec_camera_health' });
         }
 
-        let image = result.rows[0].thumb;
-        if (!Buffer.isBuffer(image)) {
-            const value = String(image);
-            const base64 = value.includes(',') ? value.slice(value.indexOf(',') + 1) : value;
-            image = Buffer.from(base64, 'base64');
+        const row = result.rows[0];
+        const sourceNvr = String(row.nvr_ip || '').trim();
+        const channel = String(row.channel || '').trim();
+        if (!sourceNvr || !channel) {
+            return res.status(404).json({ success: false, message: 'Camera NVR IP / channel is empty' });
         }
-        if (!image.length) return res.status(404).json({ success: false, message: 'Camera thumbnail is empty' });
 
-        const mime = image[0] === 0x89 && image.subarray(1, 4).toString() === 'PNG'
-            ? 'image/png'
-            : (image[0] === 0xff && image[1] === 0xd8 ? 'image/jpeg' : 'image/jpeg');
+        const imageUrl = `https://qp.69.22.130/api/v1/camera-image/${encodeURIComponent(sourceNvr)}/${encodeURIComponent(channel)}`;
+        const imageResponse = await fetch(imageUrl, {
+            method: 'GET',
+            headers: { 'Accept': 'image/*' },
+            redirect: 'follow'
+        });
+
+        if (!imageResponse.ok) {
+            logger.warn(`Camera image service returned HTTP ${imageResponse.status}`, imageUrl);
+            return res.status(502).json({
+                success: false,
+                message: `Camera image service returned HTTP ${imageResponse.status}`
+            });
+        }
+
+        const contentType = imageResponse.headers.get('content-type') || 'image/jpeg';
+        if (!contentType.toLowerCase().startsWith('image/')) {
+            logger.warn('Camera image service returned non-image content', contentType);
+            return res.status(502).json({ success: false, message: 'Camera image service did not return an image' });
+        }
+
+        const imageBuffer = Buffer.from(await imageResponse.arrayBuffer());
+        if (!imageBuffer.length) {
+            return res.status(502).json({ success: false, message: 'Camera image service returned an empty image' });
+        }
+
         res.set({
-            'Content-Type': mime,
+            'Content-Type': contentType,
             'Cache-Control': 'private, no-store',
             'X-Content-Type-Options': 'nosniff'
         });
-        return res.send(image);
+        return res.send(imageBuffer);
     } catch (err) {
-        logger.error('camera-thumb failed', err.message);
-        return res.status(500).json({ success: false, message: 'Cannot load camera thumbnail' });
+        logger.error('camera-image failed', err.message);
+        return res.status(502).json({ success: false, message: 'Cannot load image from camera service' });
     }
 });
 
