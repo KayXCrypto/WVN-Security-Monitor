@@ -903,7 +903,7 @@
 
     var cur = plan &&
       (plans.filter(function (x) {
-        return x.id === plan.id && x.kind === plan.kind;
+        return x.id === plan.id;
       })[0] || plan);
 
     if (cur)
@@ -931,14 +931,14 @@
 
       var it = mk(
         'div',
-        'lay-dd-item' + (plan && plan.id === p.id && plan.kind === p.kind ? ' sel' : '')
+        'lay-dd-item' + (plan && plan.id === p.id ? ' sel' : '')
       );
 
       fillPlanLabel(it, p);
 
       it.onclick = function () {
         el.planList.classList.remove('open');
-        openPlan(p.id, p.kind);
+        openPlan(p.id);
       };
 
       el.planList.appendChild(it);
@@ -1049,7 +1049,7 @@
   }
 
   function addDoorMarker(x, y) {
-    if (!plan || plan.kind !== 'door') return;
+    if (!plan) return;
     var run = async function () {
       var label = prompt('Tên / mã cửa từ:', 'Cửa từ ' + (doorMarkers.length + 1));
       if (!label || !label.trim()) return;
@@ -1130,7 +1130,7 @@
       var cur = plans.filter(function (x) { return x.id === plan.id; })[0];
 
       if (!cur)
-        return openPlan(plans[0].id, plans[0].kind);
+        return openPlan(plans[0].id);
 
       if (
         cur.version !== plan.version ||
