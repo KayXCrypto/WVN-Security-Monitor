@@ -526,7 +526,7 @@ app.get('/api/camera-thumb', async (req, res) => {
         if (!ip || !nvrIp) return res.status(400).json({ success: false, message: 'Missing camera IP / NVR IP' });
 
         const result = await pool.query(
-            'SELECT thumb FROM itsec_camera_health WHERE ipaddress = $1 AND nvr_ip = $2 LIMIT 1',
+            'SELECT thumb FROM itsec_camera_health WHERE TRIM(ipaddress::text) = $1 AND TRIM(nvr_ip::text) = $2 LIMIT 1',
             [ip, nvrIp]
         );
         if (!result.rows.length || result.rows[0].thumb == null) {
@@ -536,13 +536,14 @@ app.get('/api/camera-thumb', async (req, res) => {
         let image = result.rows[0].thumb;
         if (!Buffer.isBuffer(image)) {
             const value = String(image);
-            image = Buffer.from(value.replace(/^data:image\\/[a-zA-Z0-9.+-]+;base64,/, ''), 'base64');
+            const base64 = value.includes(',') ? value.slice(value.indexOf(',') + 1) : value;
+            image = Buffer.from(base64, 'base64');
         }
         if (!image.length) return res.status(404).json({ success: false, message: 'Camera thumbnail is empty' });
 
         const mime = image[0] === 0x89 && image.subarray(1, 4).toString() === 'PNG'
             ? 'image/png'
-            : (image[0] === 0xff && image[1] === 0xd8 ? 'image/jpeg' : 'application/octet-stream');
+            : (image[0] === 0xff && image[1] === 0xd8 ? 'image/jpeg' : 'image/jpeg');
         res.set({
             'Content-Type': mime,
             'Cache-Control': 'private, no-store',
