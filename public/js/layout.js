@@ -415,10 +415,24 @@
       var mx = (e.clientX - r.left - view.tx) / view.s;
       var my = (e.clientY - r.top - view.ty) / view.s;
 
-      if (e.target && e.target.closest && e.target.closest('.lay-door-pin')) return;
+      // Pointer capture trên viewport có thể khiến click của button marker bị
+      // retarget về viewport. Vì vậy hit-test cửa từ theo tọa độ giống camera.
       if (doorMode && plan) {
         if (movingDoor) updateDoorPosition(movingDoor, mx / W, my / H);
         else addDoorMarker(mx / W, my / H);
+        return;
+      }
+
+      var doorBest = null, doorBestD = 26 / view.s;
+      doorMarkers.forEach(function (m) {
+        var d = Math.hypot(Number(m.x) * W - mx, Number(m.y) * H - my);
+        if (d < doorBestD) {
+          doorBestD = d;
+          doorBest = m;
+        }
+      });
+      if (doorBest) {
+        showDoorCard(doorBest);
         return;
       }
 
