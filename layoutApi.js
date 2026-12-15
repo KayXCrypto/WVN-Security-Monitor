@@ -120,6 +120,23 @@ function markerSelect(t) {
 export default function layoutRouter(pool, logger = console, updatedSql = DEFAULT_UPDATED_SQL) {
     const r = express.Router();
     let tier = 0;
+    pool.query(DOOR_DDL).catch((e) => logger.error('[layout] cannot create door marker table: ' + e.message));
+    function auth(req, res, next) {
+        const token = verifyToken(String(req.headers['x-auth-token'] || ''));
+        if (!token) return res.status(401).json({ ok: false, error: 'Login required' });
+        req.user = String(token.empid || '');
+        next();
+    }
+    const safeWrite = (fn) => async (req, res) => {
+        try { await fn(req, res); }
+        catch (e) { logger.error('[layout-write] ' + e.message); res.status(500).json({ ok: false, error: e.message }); }
+    };
+    const txt = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
+    const readDoor = (body) => {
+        const x = Number(body && body.x), y = Number(body && body.y);
+        if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 1 || y < 0 || y > 1) return null;
+        return { x, y, label: txt(body && body.label, 100), door_ref: txt(body && body.door_ref, 100), note: txt(body && body.note, 500) };
+    };
 
     async function run(build, params = []) {
         let lastErr;
