@@ -214,20 +214,22 @@
 }
 /* Magnetic-door markers displayed in the Camera Layout stage */
 .lay-door-pin {
-  position:absolute; z-index:8; width:46px; height:46px; margin:-23px 0 0 -23px;
+  position:absolute; z-index:8; width:36px; height:36px; margin:-18px 0 0 -18px;
   padding:0; border:0; border-radius:50%; background:transparent; color:#161616;
   box-shadow:none; cursor:grab; display:flex; align-items:center; justify-content:center;
   transform:scale(var(--inv,1)); transform-origin:center;
 }
 .lay-door-icon { display:block; width:100%; height:100%; overflow:visible; }
-.lay-door-icon .door-icon-outer,
-.lay-door-icon .door-icon-frame,
+.lay-door-icon .door-icon-outer {
+  fill:#087db5; stroke:var(--door-status,#087db5); stroke-width:3.2;
+}
+.lay-door-icon .door-icon-frame {
+  fill:#fff; stroke:#17212b; stroke-width:2.8; stroke-linejoin:round;
+}
 .lay-door-icon .door-icon-bell {
-  fill:#fff; stroke:var(--door-status,#161616); stroke-width:2.8;
+  fill:none; stroke:#17212b; stroke-width:3;
   stroke-linecap:round; stroke-linejoin:round;
 }
-.lay-door-icon .door-icon-bell { fill:none; stroke:#161616; stroke-width:2.8; }
-.lay-door-icon .door-icon-outer { stroke-width:3.2; }
 .lay-door-pin:hover { filter:drop-shadow(0 0 3px rgba(0,0,0,.35)); }
 .lay-door-pin.door-offline { --door-status:#d93025; }
 .lay-door-pin.door-normal { --door-status:#16834a; }
