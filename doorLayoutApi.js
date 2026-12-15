@@ -87,7 +87,7 @@ async function convertWithPdftoppm(inFile, outFile, page, size) {
 }
 
 // Chuyển 1 trang PDF thành PNG, cạnh dài nhất = size pixel
-async function pdfToPng(pdf, page, size) {
+export async function pdfToPng(pdf, page, size) {
     const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'doorpdf-'));
     try {
         const inFile = path.join(dir, 'in.pdf');
