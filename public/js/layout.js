@@ -1146,12 +1146,15 @@
   function showDoorCard(m) {
     if (!el.card) return;
     el.card.innerHTML = '';
-    var head = mk('h4', null, (m.name || m.label || 'Magnetic Door'));
+    var head = mk('h4');
+    var statusLabel = m.status === 'normal' ? 'Normal' : m.status === 'offline' ? 'Offline' : 'Unknown';
+    head.appendChild(mk('i', 'lay-dot door-card-dot door-' + (m.status || 'unknown')));
+    head.appendChild(document.createTextNode(' ' + (m.name || m.label || 'Magnetic Door')));
     var close = mk('button', 'x', '×');
     close.onclick = function () { el.card.classList.remove('open'); };
     var table = mk('table');
     [
-      ['Status', m.status === 'normal' ? 'Normal' : m.status === 'offline' ? 'Offline' : 'Unknown'],
+      ['Status', statusLabel, m.status === 'offline' ? 'bad' : m.status === 'unknown' ? 'warn' : ''],
       ['Door name', m.name || m.label || '—'],
       ['IP address / Mapping key', m.ipaddress || m.door_ref || '—'],
       ['Offline duration', m.hours ? m.hours + ' hours' : '—'],
@@ -1159,7 +1162,10 @@
       ['Last update', m.updatedate || '—'],
       ['Note', m.note || '—']
     ].forEach(function (item) {
-      var tr = mk('tr'); tr.appendChild(mk('td', null, item[0])); tr.appendChild(mk('td', null, String(item[1]))); table.appendChild(tr);
+      var tr = mk('tr');
+      tr.appendChild(mk('td', null, item[0]));
+      tr.appendChild(mk('td', item[2] || '', String(item[1])));
+      table.appendChild(tr);
     });
     var move = mk('button', 'lay-btn', 'Update position');
     move.onclick = function () {
@@ -1210,7 +1216,9 @@
       };
       if (window.requireLogin) window.requireLogin(run); else run();
     };
-    el.card.appendChild(close); el.card.appendChild(head); el.card.appendChild(table);
+    el.card.appendChild(close);
+    el.card.appendChild(head);
+    el.card.appendChild(table);
     el.card.appendChild(move); el.card.appendChild(edit); el.card.appendChild(del); el.card.classList.add('open');
   }
 
