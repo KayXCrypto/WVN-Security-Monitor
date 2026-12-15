@@ -1030,7 +1030,7 @@
         window.requireLogin = requireLogin;
         window.getAuthToken = getAuthToken;
 
-        // Xem ảnh camera: luôn yêu cầu LDAP login trước khi gọi API lấy thumb.
+        // Xem ảnh camera: LDAP login trước, sau đó lấy ảnh trực tiếp từ camera image service.
         async function openCameraThumb(button) {
             const ip = String(button.dataset.ip || '').trim();
             const nvr = String(button.dataset.nvr || '').trim();
@@ -1038,7 +1038,7 @@
 
             requireLogin(async () => {
                 try {
-                    const response = await fetch('/api/camera-thumb?ip=' + encodeURIComponent(ip) +
+                    const response = await fetch('/api/camera-image?ip=' + encodeURIComponent(ip) +
                         '&nvr=' + encodeURIComponent(nvr), {
                             headers: { 'X-Auth-Token': AUTH_TOKEN },
                             cache: 'no-store'
