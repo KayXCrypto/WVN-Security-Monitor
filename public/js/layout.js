@@ -1079,7 +1079,17 @@
     el.pins.querySelectorAll('.lay-door-pin').forEach(function (node) { node.remove(); });
     doorMarkers.forEach(function (m) {
       var status = m.status || 'unknown';
-      var pin = mk('button', 'lay-door-pin door-' + status, '🚪');
+      var pin = mk('button', 'lay-door-pin door-' + status);
+      pin.innerHTML =
+        '<svg class="lay-door-icon" viewBox="0 0 100 100" aria-hidden="true" focusable="false">' +
+          '<circle class="door-icon-outer" cx="50" cy="50" r="46"/>' +
+          '<rect class="door-icon-frame" x="24" y="24" width="52" height="52" rx="5"/>' +
+          '<path class="door-icon-bell" d="M50 35c-9 0-15 7-15 16v10c0 5-3 8-5 11h40c-2-3-5-6-5-11V51c0-9-6-16-15-16z"/>' +
+          '<path class="door-icon-bell" d="M44 72c1 5 3 7 6 7s5-2 6-7"/>' +
+          '<path class="door-icon-bell" d="M45 35v-4a5 5 0 0 1 10 0v4"/>' +
+          '<path class="door-icon-bell" d="M29 43c2-5 5-8 10-9M71 43c-2-5-5-8-10-9"/>' +
+          '<path class="door-icon-bell" d="M26 48c1-3 3-5 6-6M74 48c-1-3-3-5-6-6"/>' +
+        '</svg>';
       pin.type = 'button';
       pin.style.left = (Number(m.x) * W) + 'px';
       pin.style.top = (Number(m.y) * H) + 'px';
@@ -1137,7 +1147,7 @@
   function showDoorCard(m) {
     if (!el.card) return;
     el.card.innerHTML = '';
-    var head = mk('h4', null, '🚪 ' + (m.name || m.label || 'Magnetic Door'));
+    var head = mk('h4', null, (m.name || m.label || 'Magnetic Door'));
     var close = mk('button', 'x', '×');
     close.onclick = function () { el.card.classList.remove('open'); };
     var table = mk('table');
