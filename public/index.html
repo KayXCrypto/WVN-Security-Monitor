@@ -795,11 +795,13 @@
         // L?y IP camera c?a 1 dòng. Uu tiên ô có d?ng IPv4 khác NVR IP (row[1]), n?u không có thì dùng row[4]
         function getRowCameraIp(row) {
             const ipRe = /^\d{1,3}(\.\d{1,3}){3}$/;
-            const nvrIp = String(row[1] ?? '').trim();
-            const cands = row.slice(0, 7)
+            const nvrIp = String(row[2] ?? '').trim();
+            const cameraIp = String(row[5] ?? '').trim();
+            if (ipRe.test(cameraIp) && cameraIp !== nvrIp) return cameraIp;
+            const cands = row.slice(0, 8)
                 .map(c => String(c ?? '').trim())
                 .filter(c => ipRe.test(c) && c !== nvrIp);
-            return cands.length ? cands[cands.length - 1] : (row[4] ?? '');
+            return cands.length ? cands[cands.length - 1] : '';
         }
 
         // M? layout và nh?y t?i dúng camera (IP -> NVR IP + kênh -> tên camera)
@@ -875,11 +877,16 @@
             countVal.textContent = `${total} ${isPeople ? dict.unit_ren : dict.unit_tai}`;
 
             // --- D?ng b?ng ---
-            // Camera: c?t ?? (xem v? trí trên layout) + c?t ?? (s?a ghi chú / lý do)
-            const showEdit = !isSub && (type === 'camera' || type === 'camera_exception');
+            // Với các lỗi hình ảnh, không cho chỉnh sửa tại Detail.
+            const cameraReadOnly = type === 'camera' &&
+                ['covered', 'rotated', 'black', 'white', 'picture_error'].includes(CAMERA_FILTER);
+            const showEdit = !isSub && (type === 'camera' || type === 'camera_exception') && !cameraReadOnly;
             const showMap = !isSub && type === 'camera';
+            const showThumb = !isSub && (type === 'camera' || type === 'camera_exception');
+            const cameraCols = (cols || []).slice();
+            if (showThumb && cameraCols.length) cameraCols[cameraCols.length - 1] = dict.camera_image || 'Camera Image';
             const displayCols = [
-                ...(cols || []),
+                ...cameraCols,
                 ...(showMap ? ['&#128205;'] : []),
                 ...(showEdit ? ['&#9998;'] : [])
             ];
@@ -906,7 +913,14 @@
                         trAttr = `onclick="openPersonnelDetail('${subType}', '${identifier}')" style="cursor:pointer" class="clickable-row"`;
                     }
 
-                    // row = [nvr_name(0), nvr_ip(1), nvr_cameraid(2), name(3), ipaddress(4), hours(5), offlinetime(6), updatedate(7), excludecamera(8), remark(9)]
+                    // Camera detail SQL order: type, nvr_name, nvr_ip, nvr_cameraid, name, ipaddress, ...
+                    let thumbBtn = '';
+                    if (showThumb) {
+                        const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+                        thumbBtn = '<button type="button" class="btn-camera-thumb" title="Login to view camera image" data-ip="' +
+                            esc(row[5]) + '" data-nvr="' + esc(row[2]) +
+                            '" onclick="openCameraThumb(this)">🔒 View image</button>';
+                    }
                     let editBtn = '';
                     if (showEdit) {
                         editBtn = `<td onclick="event.stopPropagation()">
@@ -924,16 +938,18 @@
                         mapBtn = `<td onclick="event.stopPropagation()">
                             <button class="btn-map-pin" title="${dict.camera_layout}"
                                 data-ip="${esc(getRowCameraIp(row))}"
-                                data-nvr="${esc(row[1])}"
-                                data-ch="${esc(row[2])}"
-                                data-name="${esc(row[3])}"
+                                data-nvr="${esc(row[2])}"
+                                data-ch="${esc(row[3])}"
+                                data-name="${esc(row[4])}"
                                 onclick="openCameraMapAt(this)">&#128205;</button>
                         </td>`;
                     }
 
                     return `<tr ${trAttr}>
                 <td>${index + 1}</td>
-                ${row.map(cell => `<td>${cell ?? ''}</td>`).join('')}
+                ${row.map((cell, cellIndex) => showThumb && cellIndex === row.length - 1
+                    ? `<td onclick="event.stopPropagation()">${thumbBtn}</td>`
+                    : `<td>${cell ?? ''}</td>`).join('')}
                 ${mapBtn}${editBtn}
             </tr>`;
                 }).join('');
@@ -1011,6 +1027,55 @@
             PENDING_LOGIN_CB = cb;
             openLoginModal(null, null);
         }
+
+        // Xem ảnh camera: luôn yêu cầu LDAP login trước khi gọi API lấy thumb.
+        async function openCameraThumb(button) {
+            const ip = String(button.dataset.ip || '').trim();
+            const nvr = String(button.dataset.nvr || '').trim();
+            if (!ip || !nvr) { alert('Missing camera IP / NVR IP'); return; }
+
+            requireLogin(async () => {
+                try {
+                    const response = await fetch('/api/camera-thumb?ip=' + encodeURIComponent(ip) +
+                        '&nvr=' + encodeURIComponent(nvr), {
+                            headers: { 'X-Auth-Token': AUTH_TOKEN },
+                            cache: 'no-store'
+                        });
+                    if (response.status === 401) {
+                        resetLogin();
+                        requireLogin(() => openCameraThumb(button));
+                        return;
+                    }
+                    if (!response.ok) {
+                        let message = 'Cannot load camera image (HTTP ' + response.status + ')';
+                        try { const data = await response.json(); message = data.message || message; } catch (_) {}
+                        alert(message);
+                        return;
+                    }
+
+                    const blob = await response.blob();
+                    const url = URL.createObjectURL(blob);
+                    let overlay = document.getElementById('camera-thumb-overlay');
+                    if (!overlay) {
+                        overlay = document.createElement('div');
+                        overlay.id = 'camera-thumb-overlay';
+                        overlay.style.cssText = 'position:fixed;inset:0;z-index:12000;background:rgba(0,0,0,.82);display:flex;align-items:center;justify-content:center;padding:24px;';
+                        overlay.innerHTML = '<div style="position:relative;max-width:95vw;max-height:94vh;background:#fff;padding:10px;border-radius:10px;"><button type="button" aria-label="Close" style="position:absolute;right:-14px;top:-14px;border:0;border-radius:50%;width:34px;height:34px;background:#fff;font-size:24px;cursor:pointer;">&times;</button><img alt="Camera snapshot" style="display:block;max-width:92vw;max-height:88vh;object-fit:contain;"></div>';
+                        overlay.addEventListener('click', function (event) { if (event.target === overlay || event.target.tagName === 'BUTTON') overlay.style.display = 'none'; });
+                        document.body.appendChild(overlay);
+                    }
+                    const image = overlay.querySelector('img');
+                    if (image.dataset.objectUrl) URL.revokeObjectURL(image.dataset.objectUrl);
+                    image.src = url;
+                    image.dataset.objectUrl = url;
+                    overlay.style.display = 'flex';
+                } catch (error) {
+                    console.error('Camera thumbnail error:', error);
+                    alert('Cannot load camera image');
+                }
+            });
+        }
+        window.openCameraThumb = openCameraThumb;
         let PENDING_EDIT_ROW_INDEX = null;
         let PENDING_EDIT_BTN_EL = null;
         let EDIT_ROW_DATA = null;
