@@ -1083,12 +1083,11 @@
       pin.innerHTML =
         '<svg class="lay-door-icon" viewBox="0 0 100 100" aria-hidden="true" focusable="false">' +
           '<circle class="door-icon-outer" cx="50" cy="50" r="46"/>' +
-          '<rect class="door-icon-frame" x="24" y="24" width="52" height="52" rx="5"/>' +
-          '<path class="door-icon-bell" d="M50 35c-9 0-15 7-15 16v10c0 5-3 8-5 11h40c-2-3-5-6-5-11V51c0-9-6-16-15-16z"/>' +
-          '<path class="door-icon-bell" d="M44 72c1 5 3 7 6 7s5-2 6-7"/>' +
-          '<path class="door-icon-bell" d="M45 35v-4a5 5 0 0 1 10 0v4"/>' +
-          '<path class="door-icon-bell" d="M29 43c2-5 5-8 10-9M71 43c-2-5-5-8-10-9"/>' +
-          '<path class="door-icon-bell" d="M26 48c1-3 3-5 6-6M74 48c-1-3-3-5-6-6"/>' +
+          '<rect class="door-icon-frame" x="32" y="17" width="36" height="66" rx="5"/>' +
+          '<path class="door-icon-bell" d="M50 36c-7 0-11 5-11 12v8c0 4-2 7-4 9h30c-2-2-4-5-4-9v-8c0-7-4-12-11-12z"/>' +
+          '<path class="door-icon-bell" d="M46 65c1 3 2 5 4 5s3-2 4-5"/>' +
+          '<path class="door-icon-bell" d="M46 36v-3a4 4 0 0 1 8 0v3"/>' +
+          '<path class="door-icon-bell" d="M34 40c2-4 4-6 7-7M66 40c-2-4-4-6-7-7"/>' +
         '</svg>';
       pin.type = 'button';
       pin.style.left = (Number(m.x) * W) + 'px';
