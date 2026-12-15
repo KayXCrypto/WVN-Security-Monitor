@@ -1051,13 +1051,16 @@
   function addDoorMarker(x, y) {
     if (!plan) return;
     var run = async function () {
-      var label = prompt('Tên / mã cửa từ:', 'Cửa từ ' + (doorMarkers.length + 1));
+      var label = prompt('Tên hiển thị cửa từ:', 'Cửa từ ' + (doorMarkers.length + 1));
       if (!label || !label.trim()) return;
+      var ref = prompt('IP address để mapping với itsec_magnetdoor_offline.ipaddress:', '');
+      if (ref === null || !ref.trim()) { flashNote('Cần nhập IP address để mapping thông tin cửa từ.'); return; }
+      var note = prompt('Ghi chú (không bắt buộc):', '') || '';
       try {
         await authRequest('/api/doorlayout/' + plan.id + '/markers', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ label: label.trim(), door_ref: label.trim(), x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) })
+          body: JSON.stringify({ label: label.trim(), door_ref: ref.trim(), note: note.trim(), x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) })
         });
         var data = await getJSON('/api/doorlayout/' + plan.id + '/markers');
         doorMarkers = data.markers || [];
