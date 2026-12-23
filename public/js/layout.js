@@ -958,6 +958,276 @@
     setPlanBtn();
   }
 
+
+  var securitySourceError = false, securityPollBusy = false;
+  var seenAlarmKeys = {};
+
+  function alarmKey(a) { return String(a.id) + ':' + String(a.active_since || ''); }
+
+  function securityRow(table, label, value) {
+    var tr = mk('tr');
+    tr.appendChild(mk('td', null, label));
+    tr.appendChild(mk('td', null, value == null || value === '' ? '—' : String(value)));
+    table.appendChild(tr);
+  }
+
+  function openSecurityCard(title, rows, events) {
+    el.card.innerHTML = '';
+    var close = mk('button', 'x', '×');
+    close.onclick = function () { el.card.classList.remove('open'); };
+    var head = mk('h4', null, title);
+    var table = mk('table');
+    rows.forEach(function (r) { securityRow(table, r[0], r[1]); });
+    el.card.appendChild(close);
+    el.card.appendChild(head);
+    el.card.appendChild(table);
+    if (events && events.length) {
+      el.card.appendChild(mk('h5', 'lay-security-events-title', 'Recent events'));
+      var evTable = mk('table', 'lay-security-events');
+      events.slice(0, 8).forEach(function (e) {
+        securityRow(evTable, e.occurred_at || '', (e.cid_code || '') + ' · ' + (e.description || '') + (e.qualifier === 0 ? ' · Restore' : ''));
+      });
+      el.card.appendChild(evTable);
+    }
+    el.card.classList.add('open');
+  }
+
+  function zoneForDoor(doorId) {
+    for (var i = 0; i < securityZones.length; i++) {
+      if (String(securityZones[i].linked_door_id) === String(doorId) && securityZones[i].merged_on_plan) return securityZones[i];
+    }
+    return null;
+  }
+
+  function showSecurityDoor(door) {
+    var z = zoneForDoor(door.id);
+    var rows = [
+      ['Door', door.name],
+      ['Access system', String(door.source || '').toUpperCase()],
+      ['Reader / terminal reference', door.ext_ref],
+      ['Linked cameras', door.camera_count || 0],
+      ['Note', door.note]
+    ];
+    if (z) rows.push(
+      ['Alarm state', z.state],
+      ['Alarm zone', z.name + ' (#' + z.zone_no + ')'],
+      ['Panel', z.panel_name + ' · ' + (z.panel_ip || z.panel_mac)],
+      ['Last CID', z.last_cid + ' · ' + (z.last_cid_desc || '')],
+      ['Last event', z.last_event_at],
+      ['Panel low battery', z.panel_low_battery ? 'YES' : 'No']
+    );
+    openSecurityCard('🚪 ' + (door.name || 'Access door'), rows);
+  }
+
+  function showSecurityZone(zone) {
+    var rows = [
+      ['Zone', zone.name + ' (#' + zone.zone_no + ')'],
+      ['State', zone.state],
+      ['Panel', zone.panel_name],
+      ['Panel IP', zone.panel_ip],
+      ['Panel connection', zone.panel_online ? 'Online' : 'Offline'],
+      ['Last Contact-ID', zone.last_cid + ' · ' + (zone.last_cid_desc || '')],
+      ['Active since', zone.active_since],
+      ['Last event', zone.last_event_at],
+      ['Linked door', zone.door_name || 'Standalone zone'],
+      ['Panel low battery', zone.panel_low_battery ? 'YES' : 'No']
+    ];
+    openSecurityCard((zone.state === 'alarm' ? '🚨 ' : zone.state === 'trouble' ? '🔧 ' : '🔔 ') + (zone.name || 'Alarm zone'), rows);
+    getJSON('/api/security-map/alarms/' + encodeURIComponent(zone.id) + '/events').then(function (j) {
+      if (el.card.classList.contains('open')) {
+        var old = el.card.querySelector('.lay-security-events, .lay-security-events-title');
+        if (old) { old.previousSibling && old.previousSibling.remove(); old.remove(); }
+        if (j.events && j.events.length) {
+          el.card.appendChild(mk('h5', 'lay-security-events-title', 'Recent events'));
+          var t = mk('table', 'lay-security-events');
+          j.events.slice(0, 8).forEach(function (e) {
+            securityRow(t, e.occurred_at || '', (e.cid_code || '') + ' · ' + (e.description || '') + (Number(e.qualifier) === 0 ? ' · Restore' : ''));
+          });
+          el.card.appendChild(t);
+        }
+      }
+    }).catch(function () {});
+  }
+
+  function renderSecurityLayers() {
+    if (!el['security-layer']) return;
+    var layer = el['security-layer'];
+    layer.innerHTML = '';
+    layer.style.display = (doorsVisible || alarmsVisible) ? 'block' : 'none';
+    if (!plan) { updateAlarmHud(); return; }
+
+    if (doorsVisible) {
+      securityDoors.forEach(function (d) {
+        var z = zoneForDoor(d.id);
+        var state = z ? z.state : 'normal';
+        var pin = mk('button', 'lay-security-door state-' + state);
+        pin.type = 'button';
+        pin.dataset.doorId = d.id;
+        pin.style.left = (Number(d.x) * W) + 'px';
+        pin.style.top = (Number(d.y) * H) + 'px';
+        pin.title = (d.name || 'Door') + (z ? ' · ' + z.state + ' · ' + (z.last_cid_desc || '') : '');
+        pin.appendChild(mk('span', 'lay-security-door-icon', '🚪'));
+        pin.appendChild(mk('span', 'lay-security-label', d.name || 'Door'));
+        if (z) pin.appendChild(mk('span', 'lay-security-badge badge-' + z.state,
+          z.state === 'alarm' ? '!' : z.state === 'trouble' ? '⚒' : z.state === 'bypass' ? 'B' : '●'));
+        pin.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); showSecurityDoor(d); });
+        layer.appendChild(pin);
+      });
+    }
+
+    if (alarmsVisible) {
+      securityZones.forEach(function (z) {
+        if (z.merged_on_plan || z.x == null || z.y == null) return;
+        var pin = mk('button', 'lay-security-alarm state-' + (z.state || 'normal'));
+        pin.type = 'button';
+        pin.dataset.zoneId = z.id;
+        pin.style.left = (Number(z.x) * W) + 'px';
+        pin.style.top = (Number(z.y) * H) + 'px';
+        pin.title = (z.name || 'Alarm zone') + ' · ' + z.state + ' · ' + (z.last_cid_desc || '');
+        pin.appendChild(mk('span', 'lay-security-diamond'));
+        pin.appendChild(mk('span', 'lay-security-alarm-icon', z.state === 'trouble' ? '⚒' : '♧'));
+        if (z.state === 'trouble') pin.appendChild(mk('span', 'lay-security-fault', '!'));
+        pin.appendChild(mk('span', 'lay-security-label', z.name || ('Zone ' + z.zone_no)));
+        pin.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); showSecurityZone(z); });
+        layer.appendChild(pin);
+      });
+    }
+
+    el['doors-toggle'].classList.toggle('on', doorsVisible);
+    el['alarms-toggle'].classList.toggle('on', alarmsVisible);
+    el['doors-toggle'].textContent = '🚪 Doors (' + securityDoors.length + ')';
+    el['alarms-toggle'].textContent = '⚠ Alarms (' + securityZones.length + ')';
+    updateAlarmHud();
+  }
+
+  function loadSecurityMapData(mapId) {
+    if (!mapId) return Promise.resolve();
+    return Promise.all([
+      getJSON('/api/security-map/' + mapId + '/doors').catch(function () { securitySourceError = true; return { doors: [] }; }),
+      getJSON('/api/security-map/' + mapId + '/alarms').catch(function () { securitySourceError = true; return { zones: [], low_battery_panels: [] }; })
+    ]).then(function (r) {
+      securityDoors = r[0].doors || [];
+      securityZones = r[1].zones || [];
+      if (r[0].ok !== false && r[1].ok !== false) securitySourceError = false;
+      renderSecurityLayers();
+    });
+  }
+
+  function updateAlarmHud() {
+    if (!el['alarm-hud']) return;
+    var count = activeAlarms.length;
+    var lowCount = lowBatteryPanels.length;
+    var show = count > 0 || lowCount > 0 || securitySourceError;
+    el['alarm-hud'].hidden = !show;
+    el['alarm-next'].hidden = count === 0;
+    el['alarm-mute'].hidden = count === 0;
+    if (count) {
+      var top = activeAlarms[0];
+      el['alarm-next'].textContent = '🚨 ' + count + ' active alarm(s) · ' + (top.door_name || top.name || ('Zone ' + top.zone_no)) + ' — ' + (top.map_name || top.panel_name || '');
+      el['alarm-mute'].textContent = sirenMuted ? 'Siren muted' : 'Mute siren';
+    }
+    el['panel-battery'].hidden = lowCount === 0;
+    el['panel-battery'].textContent = lowCount ? '⚠ Low battery: ' + lowBatteryPanels.map(function (p) { return p.name; }).join(', ') : '';
+    if (securitySourceError && !count && !lowCount) {
+      el['alarm-next'].hidden = false;
+      el['alarm-next'].textContent = 'Security Map datasource unavailable';
+      el['alarm-next'].disabled = true;
+    } else {
+      el['alarm-next'].disabled = false;
+    }
+  }
+
+  function playAlarmTone() {
+    if (sirenMuted || !activeAlarms.length || !audioCtx || audioCtx.state !== 'running') return;
+    var t = audioCtx.currentTime + 0.02;
+    [880, 1175].forEach(function (hz, i) {
+      var osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(hz, t + i * 0.22);
+      gain.gain.setValueAtTime(0.0001, t + i * 0.22);
+      gain.gain.exponentialRampToValueAtTime(0.16, t + i * 0.22 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.22 + 0.2);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(t + i * 0.22); osc.stop(t + i * 0.22 + 0.22);
+    });
+  }
+
+  function stopAlarmSiren() {
+    if (sirenTimer) clearInterval(sirenTimer);
+    sirenTimer = null;
+  }
+
+  function syncAlarmSiren() {
+    if (!activeAlarms.length || sirenMuted) { stopAlarmSiren(); return; }
+    if (!sirenTimer) {
+      playAlarmTone();
+      sirenTimer = setInterval(playAlarmTone, 1600);
+    }
+  }
+
+  function unlockAlarmAudio() {
+    try {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === 'suspended') audioCtx.resume().then(syncAlarmSiren).catch(function () {});
+      else syncAlarmSiren();
+    } catch (e) {}
+  }
+
+  function focusActiveAlarm(a) {
+    if (!a || a.map_id == null || a.x == null || a.y == null) {
+      el.note.textContent = 'ALARM: ' + (a && (a.name || a.door_name) || 'Zone') + ' — vị trí chưa được gắn trên mặt bằng.';
+      return;
+    }
+    var go = function () {
+      centerOn({ x: Number(a.x), y: Number(a.y) }, Math.max(1, fitS * 3.5));
+      var pin = a.linked_door_id
+        ? el['security-layer'].querySelector('[data-door-id="' + a.linked_door_id + '"]')
+        : el['security-layer'].querySelector('[data-zone-id="' + a.id + '"]');
+      if (pin) {
+        pin.classList.add('alarm-focus');
+        setTimeout(function () { pin.classList.remove('alarm-focus'); }, 5000);
+      }
+      el.note.textContent = '🚨 ALARM: ' + (a.door_name || a.name || ('Zone ' + a.zone_no)) + ' · ' + (a.map_name || a.panel_name || '');
+    };
+    if (Number(plan && plan.id) === Number(a.map_id)) go();
+    else openPlan(Number(a.map_id)).then(go);
+  }
+
+  function pollSecurityState() {
+    if (securityPollBusy || !el.overlay || !el.overlay.classList.contains('active')) return;
+    securityPollBusy = true;
+    getJSON('/api/security-map/state').then(function (j) {
+      var next = j.active_alarms || [];
+      var newAlarm = null;
+      if (securityStateReady) {
+        next.some(function (a) {
+          var key = alarmKey(a);
+          if (!seenAlarmKeys[key]) { newAlarm = a; return true; }
+          return false;
+        });
+      }
+      seenAlarmKeys = {};
+      next.forEach(function (a) { seenAlarmKeys[alarmKey(a)] = true; });
+      activeAlarms = next;
+      lowBatteryPanels = j.low_battery_panels || [];
+      securitySourceError = false;
+      if (!securityStateReady) securityStateReady = true;
+      if (newAlarm) sirenMuted = false;
+      if (j.alarm_stamp !== securityStamp) {
+        securityStamp = j.alarm_stamp || '';
+        if (plan) loadSecurityMapData(plan.id);
+      }
+      syncAlarmSiren();
+      updateAlarmHud();
+      if (newAlarm) focusActiveAlarm(newAlarm);
+    }).catch(function () {
+      securitySourceError = true;
+      updateAlarmHud();
+    }).finally(function () { securityPollBusy = false; });
+  }
+
   function openPlan(id) {
     var p = plans.filter(function (x) {
       return x.id === id;
