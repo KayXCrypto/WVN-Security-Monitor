@@ -6,7 +6,7 @@
     <title>WVN Security Equipment Status Monitoring Dashboard</title>
     <link rel="icon" type="image/png" href="./images/logo.png">
     <link rel="stylesheet" href="./style/index.css?v=9">
-    <link rel="stylesheet" href="./style/layout.css?v=8">
+    <link rel="stylesheet" href="./style/layout.css?v=9">
     <link rel="stylesheet" href="./style/process.css?v=2">
 
 </head>
@@ -368,7 +368,7 @@
 
     <script src="./languages.js?v=9"></script>
     <script src="./js/mqtt.min.js"></script>
-    <script src="./js/layout.js?v=10"></script>
+    <script src="./js/layout.js?v=11"></script>
     <script>window.PROCESS_FLASK_URL = 'https://wvnitsec.wistron.com/camera_offline/?status=Not%20Start';</script>
     <script>window.MONITOR_FLASK_URL = 'https://10.69.22.130/camera_map';</script>
     <script src="./js/process.js?v=2"></script>
@@ -1129,7 +1129,7 @@
 
                 if (response.ok && data.success) {
                     IS_LOGGED_IN = true;
-                    AUTH_TOKEN = data.token || '';
+                    AUTH_TOKEN = '';
 
                     document.getElementById('login-overlay').classList.remove('active');
 

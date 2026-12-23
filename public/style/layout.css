@@ -212,29 +212,79 @@
 .lay-pin.picerr svg:not(.lay-pin-fx) {
   display: none;
 }
-/* Magnetic-door markers displayed in the Camera Layout stage */
-.lay-door-pin {
-  position:absolute; z-index:8; width:30px; height:30px; margin:-15px 0 0 -15px;
-  padding:0; border:2px solid #fff; border-radius:50%; background:#1478b8;
-  color:#fff; box-shadow:0 1px 6px rgba(0,0,0,.42); cursor:pointer;
-  display:flex; align-items:center; justify-content:center;
-  transform:scale(var(--inv,1)); transform-origin:center;
+#lay-img {
+    filter: grayscale(100%);
 }
-.lay-door-pin .lay-door-svg { display:block; width:100%; height:100%; overflow:visible; }
-.lay-door-pin .lay-door-svg circle,
-.lay-door-pin .lay-door-svg rect,
-.lay-door-pin .lay-door-svg path {
-  fill:none; stroke:currentColor; stroke-width:3.8;
-  stroke-linecap:round; stroke-linejoin:round;
-}
-.lay-door-pin .lay-door-svg rect { stroke-width:3.4; }
-.lay-door-pin:hover { background:#0b5f96; box-shadow:0 0 0 3px rgba(11,114,133,.22),0 2px 8px rgba(0,0,0,.4); }
-.lay-door-pin.door-offline { background:#d93025; border-color:#fff; color:#fff; outline:2px solid rgba(217,48,37,.3); }
-.lay-door-pin.door-normal { background:#16834a; border-color:#fff; color:#fff; }
-.lay-door-pin.door-unknown { background:#64748b; border-color:#fff; color:#fff; }
-.lay-door-pin:active { cursor:grabbing; }
-.lay-viewport.lay-door-mode { cursor:crosshair; }
-.lay-card .lay-btn { margin:8px 6px 0 0; }
-.lay-card .lay-btn.danger { background:#fff0ef; color:#b42318; border-color:#efb0aa; }
 
-.lay-plan-type { margin-right:4px; }
+/* Security Map read-only layers: doors and Honeywell IP Alarm II zones */
+#lay-security-layer { position:absolute; inset:0; z-index:12; pointer-events:none; }
+.lay-security-door, .lay-security-alarm {
+  position:absolute; pointer-events:auto; display:flex; align-items:center; justify-content:center;
+  transform:translate(-50%,-50%) scale(var(--inv,1)); transform-origin:center;
+  cursor:pointer; padding:0; color:#fff; box-shadow:0 2px 7px rgba(0,0,0,.42);
+}
+.lay-security-door {
+  width:30px; height:30px; border:2px solid #fff; border-radius:8px;
+  background:#1478b8; font-size:16px;
+}
+.lay-security-door.state-normal { background:#1478b8; }
+.lay-security-door.state-alarm { background:#dc2626; border-color:#fff; animation:laySecurityBlink 1s infinite; }
+.lay-security-door.state-trouble { background:#334155; border:2px solid #f59e0b; color:#fbbf24; }
+.lay-security-door.state-bypass { background:#64748b; }
+.lay-security-door-icon { line-height:1; }
+.lay-security-badge {
+  position:absolute; right:-7px; top:-7px; width:16px; height:16px; border-radius:50%;
+  display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:900;
+  color:#fff; background:#ea580c; border:1px solid #fff;
+}
+.lay-security-badge.badge-alarm { background:#dc2626; }
+.lay-security-badge.badge-trouble { background:#334155; color:#fbbf24; border:2px solid #f59e0b; }
+.lay-security-badge.badge-bypass { background:#64748b; }
+.lay-security-label {
+  position:absolute; left:50%; top:calc(100% + 5px); transform:translateX(-50%) scale(var(--inv,1));
+  transform-origin:top center; max-width:150px; padding:2px 5px; border-radius:4px;
+  background:rgba(15,23,42,.86); color:#fff; font:600 10px/1.3 Arial,sans-serif;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:none;
+}
+.lay-security-alarm { width:32px; height:32px; background:transparent; border:0; }
+.lay-security-diamond {
+  position:absolute; inset:2px; border-radius:4px; transform:rotate(45deg);
+  background:#ea580c; border:2px solid #fff; box-shadow:0 2px 7px rgba(0,0,0,.4);
+}
+.lay-security-alarm-icon { position:relative; z-index:1; color:#fff; font-size:15px; line-height:1; }
+.lay-security-alarm.state-alarm .lay-security-diamond { background:#dc2626; animation:laySecurityBlink 1s infinite; }
+.lay-security-alarm.state-trouble .lay-security-diamond { background:#334155; border-color:#f59e0b; }
+.lay-security-alarm.state-trouble .lay-security-alarm-icon { color:#fbbf24; }
+.lay-security-alarm.state-bypass .lay-security-diamond { background:#64748b; }
+.lay-security-fault {
+  position:absolute; z-index:2; top:-5px; right:-5px; width:14px; height:14px; border-radius:50%;
+  background:#f59e0b; color:#111827; border:1px solid #fff; font:bold 10px/13px Arial,sans-serif;
+}
+.lay-security-door.alarm-focus, .lay-security-alarm.alarm-focus { outline:4px solid rgba(220,38,38,.75); outline-offset:5px; }
+.lay-security-door.state-alarm::after, .lay-security-alarm.state-alarm::after {
+  content:''; position:absolute; inset:-9px; border:2px solid #dc2626; border-radius:50%;
+  animation:laySecurityRing 1.25s infinite; pointer-events:none;
+}
+@keyframes laySecurityBlink { 0%,100%{filter:brightness(1)} 50%{filter:brightness(1.7)} }
+@keyframes laySecurityRing { 0%{transform:scale(.75);opacity:.9} 100%{transform:scale(1.8);opacity:0} }
+.lay-alarm-hud {
+  position:absolute; z-index:30; left:12px; top:12px; max-width:min(760px,calc(100% - 24px));
+  display:flex; align-items:center; gap:7px; flex-wrap:wrap; padding:7px;
+  border:1px solid rgba(220,38,38,.35); border-radius:9px; background:rgba(15,23,42,.93);
+  box-shadow:0 3px 14px rgba(0,0,0,.25); color:#fff; font:600 12px Arial,sans-serif;
+}
+.lay-alarm-hud[hidden] { display:none !important; }
+.lay-alarm-banner, .lay-alarm-mute {
+  border:0; border-radius:6px; padding:7px 10px; cursor:pointer; font-weight:700;
+}
+.lay-alarm-banner { background:#dc2626; color:#fff; }
+.lay-alarm-mute { background:#334155; color:#fff; }
+.lay-panel-battery { color:#fbbf24; padding:4px 7px; }
+.lay-security-events-title { margin:12px 0 4px; color:#334155; font-size:12px; }
+.lay-security-events { font-size:11px; }
+@media (max-width:720px) {
+  .lay-alarm-hud { left:6px; top:6px; max-width:calc(100% - 12px); font-size:11px; }
+  .lay-security-label { max-width:90px; font-size:9px; }
+}
+
+.lay-stage:not(.lay-labels) .lay-security-label { display:none; }

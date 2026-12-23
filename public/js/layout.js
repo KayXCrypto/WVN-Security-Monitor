@@ -211,8 +211,10 @@
   };
 
   var lang = 'zh', built = false, timer = null;
-  var plans = [], plan = null, markers = [], doorMarkers = [], byId = {}, selId = null, namesOn = true;
-  var doorMode = false;
+  var plans = [], plan = null, markers = [], byId = {}, selId = null, namesOn = true;
+  var securityDoors = [], securityZones = [], activeAlarms = [], lowBatteryPanels = [];
+  var doorsVisible = true, alarmsVisible = true, securityStamp = '', securityStateReady = false;
+  var securityTimer = null, sirenTimer = null, audioCtx = null, sirenMuted = false, securityLayerReady = false;
   var W = 1, H = 1, view = { s: 1, tx: 0, ty: 0 }, fitS = 1, loadToken = 0;
   var updatedAt = '';
   var el = {};
@@ -261,9 +263,8 @@
       '<input id="lay-q" type="search" autocomplete="off">' +
       '<button class="lay-btn" id="lay-names"></button>' +
       '<button class="lay-btn" id="lay-pdf" disabled></button>' +
-      '<button class="lay-btn" id="lay-upload" type="button">＋ New PDF Plan</button>' +
-      '<button class="lay-btn" id="lay-door-mode" type="button" disabled>＋ Add Magnetic Door</button>' +
-      '<input id="lay-pdf-file" type="file" accept="application/pdf,.pdf" hidden>' +
+      '<button class="lay-btn" id="lay-doors-toggle" type="button">🚪 Doors</button>' +
+      '<button class="lay-btn" id="lay-alarms-toggle" type="button">⚠ Alarms</button>' +
       '<button class="lay-btn lay-warnbtn" id="lay-next" hidden></button>' +
       '<div class="lay-legend" id="lay-legend"></div>' +
       '<span class="lay-updated" id="lay-updated"></span>' +
@@ -271,8 +272,13 @@
       '</div>' +
       '<div class="lay-body">' +
       '<div class="lay-viewport" id="lay-vp">' +
+      '<div class="lay-alarm-hud" id="lay-alarm-hud" hidden>' +
+      '<button type="button" id="lay-alarm-next" class="lay-alarm-banner"></button>' +
+      '<button type="button" id="lay-alarm-mute" class="lay-alarm-mute">Mute siren</button>' +
+      '<span id="lay-panel-battery" class="lay-panel-battery" hidden></span>' +
+      '</div>' +
       '<div class="lay-stage" id="lay-stage"><img id="lay-img" alt="">' +
-      '<svg class="lay-cones" id="lay-cones"></svg><div id="lay-pins"></div></div>' +
+      '<svg class="lay-cones" id="lay-cones"></svg><div id="lay-pins"></div><div id="lay-security-layer"></div></div>' +
       '</div>' +
       '<div class="lay-note" id="lay-note"></div>' +
       '<div class="lay-zoom"><button id="lay-zin">+</button><button id="lay-zout">&minus;</button><button id="lay-zfit" title="Fit">&#9974;</button></div>' +
@@ -286,7 +292,9 @@
     [
       'overlay', 'title', 'plan', 'q', 'names', 'legend', 'x',
       'vp', 'stage', 'img', 'cones', 'pins', 'note', 'zin',
-      'zout', 'zfit', 'find', 'card', 'pdf', 'upload', 'door-mode', 'pdf-file', 'next', 'updated'
+      'zout', 'zfit', 'find', 'card', 'pdf', 'next', 'updated',
+      'security-layer', 'doors-toggle', 'alarms-toggle', 'alarm-hud',
+      'alarm-next', 'alarm-mute', 'panel-battery'
     ].forEach(function (k) {
       el[k] = $(k === 'overlay' ? 'lay-overlay' : 'lay-' + k);
     });
@@ -295,6 +303,22 @@
     el.planList = $('lay-plan-list');
 
     el.x.onclick = close;
+    el['doors-toggle'].onclick = function () {
+      doorsVisible = !doorsVisible;
+      el['doors-toggle'].classList.toggle('on', doorsVisible);
+      renderSecurityLayers();
+    };
+    el['alarms-toggle'].onclick = function () {
+      alarmsVisible = !alarmsVisible;
+      el['alarms-toggle'].classList.toggle('on', alarmsVisible);
+      renderSecurityLayers();
+    };
+    el['alarm-next'].onclick = function () { if (activeAlarms[0]) focusActiveAlarm(activeAlarms[0]); };
+    el['alarm-mute'].onclick = function () {
+      sirenMuted = true;
+      stopAlarmSiren();
+      el['alarm-mute'].textContent = 'Siren muted';
+    };
     el.names.onclick = function () {
       namesOn = !namesOn;
       applyNames();
@@ -322,16 +346,6 @@
     };
 
     el.pdf.onclick = exportPdf;
-    el.upload.onclick = function () { el['pdf-file'].value = ''; el['pdf-file'].click(); };
-    el['pdf-file'].onchange = uploadNewDoorPlan;
-    el['door-mode'].onclick = function () {
-      if (!plan) return;
-      doorMode = !doorMode;
-      el['door-mode'].classList.toggle('on', doorMode);
-      el['door-mode'].textContent = doorMode ? '✓ Click map to place door' : '＋ Add Magnetic Door';
-      el.vp.classList.toggle('lay-door-mode', doorMode);
-      flashNote(doorMode ? 'Click vị trí cửa từ trên mặt bằng.' : 'Đã tắt chế độ đặt cửa từ.');
-    };
 
     el.next.onclick = function () {
       var list = markers.filter(isBad);
@@ -367,6 +381,7 @@
 
     el.vp.addEventListener('pointerdown', function (e) {
       if (e.button !== 0) return;
+      if (e.target.closest && e.target.closest('.lay-security-door, .lay-security-alarm, .lay-alarm-hud')) return;
 
       drag = {
         x: e.clientX,
@@ -398,6 +413,12 @@
     });
 
     el.vp.addEventListener('pointerup', function (e) {
+      if (e.target.closest && e.target.closest('.lay-security-door, .lay-security-alarm, .lay-alarm-hud')) {
+        drag = null;
+        moved = false;
+        el.vp.classList.remove('drag');
+        return;
+      }
       var wasMoved = moved;
       drag = null;
       el.vp.classList.remove('drag');
@@ -407,9 +428,6 @@
       var r = el.vp.getBoundingClientRect();
       var mx = (e.clientX - r.left - view.tx) / view.s;
       var my = (e.clientY - r.top - view.ty) / view.s;
-
-      if (e.target && e.target.closest && e.target.closest('.lay-door-pin')) return;
-      if (doorMode && plan) { addDoorMarker(mx / W, my / H); return; }
 
       var best = null, bestD = 18 / view.s;
 
@@ -947,26 +965,301 @@
     setPlanBtn();
   }
 
+
+  var securitySourceError = false, securityPollBusy = false, securityCardToken = 0;
+  var seenAlarmKeys = {};
+
+  function alarmKey(a) { return String(a.id) + ':' + String(a.active_since || ''); }
+
+  function securityRow(table, label, value) {
+    var tr = mk('tr');
+    tr.appendChild(mk('td', null, label));
+    tr.appendChild(mk('td', null, value == null || value === '' ? '—' : String(value)));
+    table.appendChild(tr);
+  }
+
+  function openSecurityCard(title, rows, events) {
+    securityCardToken++;
+    el.card.innerHTML = '';
+    var close = mk('button', 'x', '×');
+    close.onclick = function () { el.card.classList.remove('open'); };
+    var head = mk('h4', null, title);
+    var table = mk('table');
+    rows.forEach(function (r) { securityRow(table, r[0], r[1]); });
+    el.card.appendChild(close);
+    el.card.appendChild(head);
+    el.card.appendChild(table);
+    if (events && events.length) {
+      el.card.appendChild(mk('h5', 'lay-security-events-title', 'Recent events'));
+      var evTable = mk('table', 'lay-security-events');
+      events.slice(0, 8).forEach(function (e) {
+        securityRow(evTable, e.occurred_at || '', (e.cid_code || '') + ' · ' + (e.description || '') + (e.qualifier === 0 ? ' · Restore' : ''));
+      });
+      el.card.appendChild(evTable);
+    }
+    el.card.classList.add('open');
+  }
+
+  function zoneForDoor(doorId) {
+    for (var i = 0; i < securityZones.length; i++) {
+      if (String(securityZones[i].linked_door_id) === String(doorId) && securityZones[i].merged_on_plan) return securityZones[i];
+    }
+    return null;
+  }
+
+  function showSecurityDoor(door) {
+    var z = zoneForDoor(door.id);
+    var rows = [
+      ['Door', door.name],
+      ['Access system', String(door.source || '').toUpperCase()],
+      ['Reader / terminal reference', door.ext_ref],
+      ['Linked cameras', door.camera_count || 0],
+      ['Note', door.note]
+    ];
+    if (z) rows.push(
+      ['Alarm state', z.state],
+      ['Alarm zone', z.name + ' (#' + z.zone_no + ')'],
+      ['Panel', z.panel_name + ' · ' + (z.panel_ip || z.panel_mac)],
+      ['Last CID', z.last_cid + ' · ' + (z.last_cid_desc || '')],
+      ['Last event', z.last_event_at],
+      ['Panel low battery', z.panel_low_battery ? 'YES' : 'No']
+    );
+    openSecurityCard('🚪 ' + (door.name || 'Access door'), rows);
+  }
+
+  function showSecurityZone(zone) {
+    var rows = [
+      ['Zone', zone.name + ' (#' + zone.zone_no + ')'],
+      ['State', zone.state],
+      ['Panel', zone.panel_name],
+      ['Panel IP', zone.panel_ip],
+      ['Panel connection', zone.panel_online ? 'Online' : 'Offline'],
+      ['Last Contact-ID', zone.last_cid + ' · ' + (zone.last_cid_desc || '')],
+      ['Active since', zone.active_since],
+      ['Last event', zone.last_event_at],
+      ['Linked door', zone.door_name || 'Standalone zone'],
+      ['Panel low battery', zone.panel_low_battery ? 'YES' : 'No']
+    ];
+    openSecurityCard((zone.state === 'alarm' ? '🚨 ' : zone.state === 'trouble' ? '🔧 ' : '🔔 ') + (zone.name || 'Alarm zone'), rows);
+    var cardToken = securityCardToken;
+    getJSON('/api/security-map/alarms/' + encodeURIComponent(zone.id) + '/events').then(function (j) {
+      if (el.card.classList.contains('open') && cardToken === securityCardToken) {
+        if (j.events && j.events.length) {
+          el.card.appendChild(mk('h5', 'lay-security-events-title', 'Recent events'));
+          var t = mk('table', 'lay-security-events');
+          j.events.slice(0, 8).forEach(function (e) {
+            securityRow(t, e.occurred_at || '', (e.cid_code || '') + ' · ' + (e.description || '') + (Number(e.qualifier) === 0 ? ' · Restore' : ''));
+          });
+          el.card.appendChild(t);
+        }
+      }
+    }).catch(function () {});
+  }
+
+  function renderSecurityLayers() {
+    if (!el['security-layer']) return;
+    var layer = el['security-layer'];
+    layer.innerHTML = '';
+    layer.style.display = (doorsVisible || alarmsVisible) ? 'block' : 'none';
+    if (!plan) { updateAlarmHud(); return; }
+
+    if (doorsVisible) {
+      securityDoors.forEach(function (d) {
+        var z = alarmsVisible ? zoneForDoor(d.id) : null;
+        var state = z ? z.state : 'normal';
+        var pin = mk('button', 'lay-security-door state-' + state);
+        pin.type = 'button';
+        pin.dataset.doorId = d.id;
+        pin.style.left = (Number(d.x) * W) + 'px';
+        pin.style.top = (Number(d.y) * H) + 'px';
+        pin.title = (d.name || 'Door') + (z ? ' · ' + z.state + ' · ' + (z.last_cid_desc || '') : '');
+        pin.appendChild(mk('span', 'lay-security-door-icon', '🚪'));
+        pin.appendChild(mk('span', 'lay-security-label', d.name || 'Door'));
+        if (z) pin.appendChild(mk('span', 'lay-security-badge badge-' + z.state,
+          z.state === 'alarm' ? '!' : z.state === 'trouble' ? '⚒' : z.state === 'bypass' ? 'B' : '●'));
+        pin.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); showSecurityDoor(d); });
+        layer.appendChild(pin);
+      });
+    }
+
+    if (alarmsVisible) {
+      securityZones.forEach(function (z) {
+        if ((z.merged_on_plan && doorsVisible) || z.x == null || z.y == null) return;
+        var pin = mk('button', 'lay-security-alarm state-' + (z.state || 'normal'));
+        pin.type = 'button';
+        pin.dataset.zoneId = z.id;
+        pin.style.left = (Number(z.x) * W) + 'px';
+        pin.style.top = (Number(z.y) * H) + 'px';
+        pin.title = (z.name || 'Alarm zone') + ' · ' + z.state + ' · ' + (z.last_cid_desc || '');
+        pin.appendChild(mk('span', 'lay-security-diamond'));
+        pin.appendChild(mk('span', 'lay-security-alarm-icon', z.state === 'trouble' ? '🔧' : z.state === 'bypass' ? '⛔' : z.state === 'alarm' ? '!' : '🔔'));
+        if (z.state === 'trouble') pin.appendChild(mk('span', 'lay-security-fault', '!'));
+        pin.appendChild(mk('span', 'lay-security-label', z.name || ('Zone ' + z.zone_no)));
+        pin.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); showSecurityZone(z); });
+        layer.appendChild(pin);
+      });
+    }
+
+    el['doors-toggle'].classList.toggle('on', doorsVisible);
+    el['alarms-toggle'].classList.toggle('on', alarmsVisible);
+    el['doors-toggle'].textContent = '🚪 Doors (' + securityDoors.length + ')';
+    el['alarms-toggle'].textContent = '⚠ Alarms (' + securityZones.length + ')';
+    updateAlarmHud();
+  }
+
+  function securityMapUrl(mapId, endpoint) {
+    var qs = 'name=' + encodeURIComponent(plan && plan.name || '') +
+      '&building=' + encodeURIComponent(plan && plan.building || '');
+    return '/api/security-map/' + mapId + '/' + endpoint + '?' + qs;
+  }
+
+  function loadSecurityMapData(mapId) {
+    if (!mapId) return Promise.resolve();
+    return Promise.all([
+      getJSON(securityMapUrl(mapId, 'doors')).catch(function () { securitySourceError = true; return { ok: false, doors: [] }; }),
+      getJSON(securityMapUrl(mapId, 'alarms')).catch(function () { securitySourceError = true; return { ok: false, zones: [], low_battery_panels: [] }; })
+    ]).then(function (r) {
+      securityDoors = r[0].doors || [];
+      securityZones = r[1].zones || [];
+      if (r[0].ok !== false && r[1].ok !== false) securitySourceError = false;
+      renderSecurityLayers();
+    });
+  }
+
+  function updateAlarmHud() {
+    if (!el['alarm-hud']) return;
+    var count = activeAlarms.length;
+    var lowCount = lowBatteryPanels.length;
+    var show = count > 0 || lowCount > 0 || securitySourceError;
+    el['alarm-hud'].hidden = !show;
+    el['alarm-next'].hidden = count === 0;
+    el['alarm-mute'].hidden = count === 0;
+    if (count) {
+      var top = activeAlarms[0];
+      el['alarm-next'].textContent = '🚨 ' + count + ' active alarm(s) · ' + (top.door_name || top.name || ('Zone ' + top.zone_no)) + ' — ' + (top.map_name || top.panel_name || '');
+      el['alarm-mute'].textContent = sirenMuted ? 'Siren muted' : 'Mute siren';
+    }
+    el['panel-battery'].hidden = lowCount === 0;
+    el['panel-battery'].textContent = lowCount ? '⚠ Low battery: ' + lowBatteryPanels.map(function (p) { return p.name; }).join(', ') : '';
+    if (securitySourceError && !count && !lowCount) {
+      el['alarm-next'].hidden = false;
+      el['alarm-next'].textContent = 'Security Map datasource unavailable';
+      el['alarm-next'].disabled = true;
+    } else {
+      el['alarm-next'].disabled = false;
+    }
+  }
+
+  function playAlarmTone() {
+    if (sirenMuted || !activeAlarms.length || !audioCtx || audioCtx.state !== 'running') return;
+    var t = audioCtx.currentTime + 0.02;
+    [880, 1175].forEach(function (hz, i) {
+      var osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(hz, t + i * 0.22);
+      gain.gain.setValueAtTime(0.0001, t + i * 0.22);
+      gain.gain.exponentialRampToValueAtTime(0.16, t + i * 0.22 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.22 + 0.2);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(t + i * 0.22); osc.stop(t + i * 0.22 + 0.22);
+    });
+  }
+
+  function stopAlarmSiren() {
+    if (sirenTimer) clearInterval(sirenTimer);
+    sirenTimer = null;
+  }
+
+  function syncAlarmSiren() {
+    if (!activeAlarms.length || sirenMuted) { stopAlarmSiren(); return; }
+    if (!sirenTimer) {
+      playAlarmTone();
+      sirenTimer = setInterval(playAlarmTone, 1600);
+    }
+  }
+
+  function unlockAlarmAudio() {
+    try {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === 'suspended') audioCtx.resume().then(syncAlarmSiren).catch(function () {});
+      else syncAlarmSiren();
+    } catch (e) {}
+  }
+
+  function focusActiveAlarm(a) {
+    if (!a || a.map_id == null || a.x == null || a.y == null) {
+      el.note.textContent = 'ALARM: ' + (a && (a.name || a.door_name) || 'Zone') + ' — vị trí chưa được gắn trên mặt bằng.';
+      return;
+    }
+    var go = function () {
+      centerOn({ x: Number(a.x), y: Number(a.y) }, Math.max(1, fitS * 3.5));
+      var pin = a.linked_door_id
+        ? el['security-layer'].querySelector('[data-door-id="' + a.linked_door_id + '"]')
+        : el['security-layer'].querySelector('[data-zone-id="' + a.id + '"]');
+      if (pin) {
+        pin.classList.add('alarm-focus');
+        setTimeout(function () { pin.classList.remove('alarm-focus'); }, 5000);
+      }
+      el.note.textContent = '🚨 ALARM: ' + (a.door_name || a.name || ('Zone ' + a.zone_no)) + ' · ' + (a.map_name || a.panel_name || '');
+    };
+    var target = plans.filter(function (p) {
+      return Number(p.id) === Number(a.map_id) ||
+        (String(p.name || '').toLowerCase() === String(a.map_name || '').toLowerCase() &&
+         String(p.building || '').toLowerCase() === String(a.map_building || '').toLowerCase());
+    })[0];
+    if (!target) {
+      el.note.textContent = 'ALARM: ' + (a.door_name || a.name || 'Zone') + ' — không tìm thấy tầng tương ứng trong Camera Layout.';
+      return;
+    }
+    if (Number(plan && plan.id) === Number(target.id)) go();
+    else openPlan(target.id).then(go);
+  }
+
+  function pollSecurityState() {
+    if (securityPollBusy || !el.overlay || !el.overlay.classList.contains('active')) return;
+    securityPollBusy = true;
+    getJSON('/api/security-map/state').then(function (j) {
+      var next = j.active_alarms || [];
+      var newAlarm = null;
+      if (securityStateReady) {
+        next.some(function (a) {
+          var key = alarmKey(a);
+          if (!seenAlarmKeys[key]) { newAlarm = a; return true; }
+          return false;
+        });
+      }
+      seenAlarmKeys = {};
+      next.forEach(function (a) { seenAlarmKeys[alarmKey(a)] = true; });
+      activeAlarms = next;
+      lowBatteryPanels = j.low_battery_panels || [];
+      securitySourceError = false;
+      if (!securityStateReady) securityStateReady = true;
+      if (newAlarm) sirenMuted = false;
+      if (j.alarm_stamp !== securityStamp) {
+        securityStamp = j.alarm_stamp || '';
+        if (plan) loadSecurityMapData(plan.id);
+      }
+      syncAlarmSiren();
+      updateAlarmHud();
+      if (newAlarm) focusActiveAlarm(newAlarm);
+    }).catch(function () {
+      securitySourceError = true;
+      updateAlarmHud();
+    }).finally(function () { securityPollBusy = false; });
+  }
+
   function openPlan(id) {
-    var p = plans.filter(function (x) { return x.id === id; })[0];
+    var p = plans.filter(function (x) {
+      return x.id === id;
+    })[0];
 
     if (!p)
       return Promise.resolve();
 
     plan = p;
-    plan.kind = 'camera';
-    doorMode = false;
-    el['door-mode'].disabled = false;
-    el['door-mode'].classList.remove('on');
-    el['door-mode'].textContent = '＋ Add Magnetic Door';
-    el.vp.classList.remove('lay-door-mode');
-    doorMarkers = [];
     selId = null;
-    var doorPlanActive = false;
-    el.legend.style.display = '';
-    el.q.disabled = false;
-    el.names.disabled = false;
-    el.next.hidden = false;
 
     el.card.classList.remove('open');
 
@@ -989,20 +1282,28 @@
       el.img.onerror = res;
     });
 
-    var markerApi = API + '/' + p.id + '/markers';
-    el.img.src = API + '/' + p.id + '/image?v=' + p.version + '.' + p.image_rev;
+    el.img.src =
+      API + '/' + p.id + '/image?v=' + p.version + '.' + p.image_rev;
 
-    return Promise.all([getJSON(markerApi), getJSON('/api/doorlayout/' + p.id + '/markers'), imgReady]).then(function (r) {
-      if (token !== loadToken) return;
-      markers = r[0].markers || [];
-      doorMarkers = r[1].markers || [];
+    return Promise.all([
+      getJSON(API + '/' + id + '/markers'),
+      getJSON(securityMapUrl(id, 'doors')).catch(function () { securitySourceError = true; return { ok: false, doors: [] }; }),
+      getJSON(securityMapUrl(id, 'alarms')).catch(function () { securitySourceError = true; return { ok: false, zones: [] }; }),
+      imgReady
+    ]).then(function (r) {
+      if (token !== loadToken)
+        return;
+
+      markers = r[0].markers;
+      securityDoors = r[1].doors || [];
+      securityZones = r[2].zones || [];
 
       el.note.textContent = '';
 
       drawAll();
-      renderDoorMarkers();
       fit();
       applyNames();
+      renderSecurityLayers();
 
       el.pdf.disabled = false;
     }).catch(function (e) {
@@ -1010,212 +1311,9 @@
     });
   }
 
-
-  function authRequest(url, options) {
-    options = options || {};
-    options.headers = Object.assign({}, options.headers || {}, { 'X-Auth-Token': window.getAuthToken ? window.getAuthToken() : '' });
-    return fetch(url, options).then(async function (r) {
-      var data = {};
-      try { data = await r.json(); } catch (_) {}
-      if (!r.ok) throw new Error(data.error || data.message || ('HTTP ' + r.status));
-      return data;
-    });
-  }
-
-  function uploadNewDoorPlan(event) {
-    var file = event.target.files && event.target.files[0];
-    if (!file) return;
-    if (!/\.pdf$/i.test(file.name) || (file.type && file.type !== 'application/pdf')) {
-      flashNote('Chỉ hỗ trợ file PDF.');
-      return;
-    }
-    var name = prompt('Tên mặt bằng mới:', file.name.replace(/\.pdf$/i, ''));
-    if (!name || !name.trim()) return;
-    var building = prompt('Tòa nhà / khu vực (có thể để trống):', plan && plan.building || '') || '';
-    var run = async function () {
-      try {
-        el.note.textContent = 'Đang tải PDF và chuyển đổi trang đầu…';
-        var url = '/api/doorlayout/upload?name=' + encodeURIComponent(name.trim()) + '&building=' + encodeURIComponent(building.trim()) + '&page=1&size=4000';
-        var result = await authRequest(url, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: file });
-        await reload(false);
-        await openPlan(result.id);
-        flashNote('Đã tạo mặt bằng mới: ' + name.trim());
-      } catch (err) {
-        flashNote('Không tạo được mặt bằng: ' + err.message);
-      }
-    };
-    if (window.requireLogin) window.requireLogin(run);
-    else flashNote('Không tìm thấy chức năng đăng nhập LDAP.');
-  }
-
-  function addDoorMarker(x, y) {
-    if (!plan) return;
-    var run = async function () {
-      var label = prompt('Tên hiển thị cửa từ:', 'Cửa từ ' + (doorMarkers.length + 1));
-      if (!label || !label.trim()) return;
-      var ref = prompt('IP address để mapping với itsec_magnetdoor_offline.ipaddress:', '');
-      if (ref === null || !ref.trim()) { flashNote('Cần nhập IP address để mapping thông tin cửa từ.'); return; }
-      var note = prompt('Ghi chú (không bắt buộc):', '') || '';
-      try {
-        await authRequest('/api/doorlayout/' + plan.id + '/markers', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ label: label.trim(), door_ref: ref.trim(), note: note.trim(), x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) })
-        });
-        var data = await getJSON('/api/doorlayout/' + plan.id + '/markers');
-        doorMarkers = data.markers || [];
-        renderDoorMarkers();
-        flashNote('Đã lưu vị trí cửa từ.');
-      } catch (err) {
-        flashNote('Không lưu được cửa từ: ' + err.message);
-      }
-    };
-    if (window.requireLogin) window.requireLogin(run);
-    else flashNote('Không tìm thấy chức năng đăng nhập LDAP.');
-  }
-
-  function renderDoorMarkers() {
-    if (!el.pins) return;
-    el.pins.querySelectorAll('.lay-door-pin').forEach(function (node) { node.remove(); });
-    doorMarkers.forEach(function (m) {
-      var status = m.status || 'unknown';
-      var pin = mk('button', 'lay-door-pin door-' + status);
-      pin.innerHTML =
-        '<svg class="lay-door-svg" viewBox="0 0 100 100" aria-hidden="true" focusable="false">' +
-          '<circle cx="50" cy="50" r="46" />' +
-          '<rect x="25" y="25" width="50" height="50" rx="6" />' +
-          '<path d="M45 39a5 5 0 0 1 10 0v4h-10z" />' +
-          '<path d="M35 60c0-12 6-21 15-21s15 9 15 21l4 9H31z" />' +
-          '<path d="M35 58h30M34 63h32M31 69h38" />' +
-          '<path d="M45 69c0 5 2 8 5 8s5-3 5-8" />' +
-          '<path d="M34 43c-5 1-8 5-9 10M66 43c5 1 8 5 9 10M37 38c-7 2-12 7-14 14M63 38c7 2 12 7 14 14" />' +
-        '</svg>';
-      pin.type = 'button';
-      pin.style.left = (Number(m.x) * W) + 'px';
-      pin.style.top = (Number(m.y) * H) + 'px';
-      pin.title = [m.name || m.label || 'Magnetic Door', m.ipaddress || m.door_ref, status, m.hours ? m.hours + 'h' : ''].filter(Boolean).join(' · ');
-
-      var dragging = false, movedDoor = false, start = null;
-      pin.addEventListener('pointerdown', function (e) {
-        // Chỉ cho phép kéo marker trong chế độ Add Magnetic Door và sau khi LDAP login.
-        if (e.button !== 0 || !doorMode) return;
-        if (!window.getAuthToken || !window.getAuthToken()) {
-          e.stopPropagation();
-          if (window.requireLogin) window.requireLogin(function () {
-            flashNote('Đăng nhập thành công. Kéo lại cửa để thay đổi vị trí.');
-          });
-          return;
-        }
-        e.preventDefault();
-        e.stopPropagation();
-        dragging = true; movedDoor = false;
-        start = { x: e.clientX, y: e.clientY, px: Number(m.x) * W, py: Number(m.y) * H };
-        pin.setPointerCapture(e.pointerId);
-      });
-      pin.addEventListener('pointermove', function (e) {
-        if (!dragging || !start) return;
-        var dx = (e.clientX - start.x) / view.s;
-        var dy = (e.clientY - start.y) / view.s;
-        if (Math.abs(dx) + Math.abs(dy) > 3) movedDoor = true;
-        if (movedDoor) {
-          pin.style.left = Math.max(0, Math.min(W, start.px + dx)) + 'px';
-          pin.style.top = Math.max(0, Math.min(H, start.py + dy)) + 'px';
-        }
-      });
-      pin.addEventListener('pointerup', async function (e) {
-        e.stopPropagation();
-        if (!dragging) return;
-        dragging = false;
-        if (!movedDoor) return;
-        var nx = Math.max(0, Math.min(1, parseFloat(pin.style.left) / W));
-        var ny = Math.max(0, Math.min(1, parseFloat(pin.style.top) / H));
-        var run = async function () {
-          try {
-            await authRequest('/api/doorlayout/markers/' + m.id, {
-              method: 'PUT', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ label: m.label || '', door_ref: m.door_ref || '', x: nx, y: ny, note: m.note || '' })
-            });
-            m.x = nx; m.y = ny;
-            flashNote('Đã cập nhật vị trí cửa từ.');
-          } catch (err) {
-            pin.style.left = (Number(m.x) * W) + 'px';
-            pin.style.top = (Number(m.y) * H) + 'px';
-            flashNote('Không di chuyển được cửa từ: ' + err.message);
-          }
-        };
-        if (window.requireLogin) window.requireLogin(run);
-        else run();
-      });
-      pin.addEventListener('pointercancel', function () { dragging = false; });
-      pin.addEventListener('click', function (e) {
-        e.stopPropagation();
-        if (!movedDoor) showDoorCard(m);
-        movedDoor = false;
-      });
-      el.pins.appendChild(pin);
-    });
-  }
-
-  function showDoorCard(m) {
-    if (!el.card) return;
-    el.card.innerHTML = '';
-    var head = mk('h4', null, '🚪 ' + (m.name || m.label || 'Magnetic Door'));
-    var close = mk('button', 'x', '×');
-    close.onclick = function () { el.card.classList.remove('open'); };
-    var table = mk('table');
-    [
-      ['Status', m.status === 'normal' ? 'Normal' : m.status === 'offline' ? 'Offline' : 'Unknown'],
-      ['Door name', m.name || m.label || '—'],
-      ['IP address / Mapping key', m.ipaddress || m.door_ref || '—'],
-      ['Offline duration', m.hours ? m.hours + ' hours' : '—'],
-      ['Offline since', m.offlinetime || '—'],
-      ['Last update', m.updatedate || '—'],
-      ['Note', m.note || '—']
-    ].forEach(function (item) {
-      var tr = mk('tr'); tr.appendChild(mk('td', null, item[0])); tr.appendChild(mk('td', null, String(item[1]))); table.appendChild(tr);
-    });
-    var edit = mk('button', 'lay-btn', 'Edit mapping');
-    edit.onclick = function () {
-      var label = prompt('Tên hiển thị cửa từ:', m.label || m.name || '');
-      if (label === null) return;
-      var ref = prompt('IP address dùng để mapping (itsec_magnetdoor_offline.ipaddress):', m.door_ref || m.ipaddress || '');
-      if (ref === null || !ref.trim()) return;
-      var note = prompt('Ghi chú:', m.note || '') ;
-      if (note === null) return;
-      var run = async function () {
-        try {
-          await authRequest('/api/doorlayout/markers/' + m.id, {
-            method: 'PUT', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ label: label.trim(), door_ref: ref.trim(), x: Number(m.x), y: Number(m.y), note: note.trim() })
-          });
-          await reload(false);
-          var latest = doorMarkers.find(function (x) { return Number(x.id) === Number(m.id); });
-          if (latest) showDoorCard(latest);
-          flashNote('Đã cập nhật mapping cửa từ.');
-        } catch (err) { flashNote('Mapping thất bại: ' + err.message); }
-      };
-      if (window.requireLogin) window.requireLogin(run); else run();
-    };
-    var del = mk('button', 'lay-btn danger', 'Delete door');
-    del.onclick = function () {
-      if (!confirm('Bạn chắc chắn muốn xóa vị trí cửa từ này?')) return;
-      var run = async function () {
-        try {
-          await authRequest('/api/doorlayout/markers/' + m.id, { method: 'DELETE' });
-          el.card.classList.remove('open');
-          await reload(false);
-          flashNote('Đã xóa cửa từ.');
-        } catch (err) { flashNote('Không xóa được cửa từ: ' + err.message); }
-      };
-      if (window.requireLogin) window.requireLogin(run); else run();
-    };
-    el.card.appendChild(close); el.card.appendChild(head); el.card.appendChild(table);
-    el.card.appendChild(edit); el.card.appendChild(del); el.card.classList.add('open');
-  }
-
   function reload(first) {
     return getJSON(API + '/maps').then(function (j) {
-      plans = (j.maps || []).map(function (p) { return Object.assign({}, p, { kind: 'camera' }); });
+      plans = j.maps;
 
       updatedAt = j.updated || updatedAt;
       renderUpdated();
@@ -1233,7 +1331,9 @@
       if (first || !plan)
         return openPlan(plans[0].id);
 
-      var cur = plans.filter(function (x) { return x.id === plan.id; })[0];
+      var cur = plans.filter(function (x) {
+        return x.id === plan.id;
+      })[0];
 
       if (!cur)
         return openPlan(plans[0].id);
@@ -1248,18 +1348,22 @@
       plan = cur;
       fillPlanSelect();
 
-      var markerApi = API + '/' + cur.id + '/markers';
-      return Promise.all([getJSON(markerApi), getJSON('/api/doorlayout/' + cur.id + '/markers')]).then(function (r) {
-          markers = r[0].markers || [];
-          doorMarkers = r[1].markers || [];
+      return Promise.all([
+        getJSON(API + '/' + cur.id + '/markers'),
+        getJSON(securityMapUrl(cur.id, 'doors')).catch(function () { securitySourceError = true; return { ok: false, doors: [] }; }),
+        getJSON(securityMapUrl(cur.id, 'alarms')).catch(function () { securitySourceError = true; return { ok: false, zones: [] }; })
+      ]).then(function (r) {
+        markers = r[0].markers;
+        securityDoors = r[1].doors || [];
+        securityZones = r[2].zones || [];
 
-          drawAll();
-          renderDoorMarkers();
-          applyNames();
+        drawAll();
+        applyNames();
+        renderSecurityLayers();
 
-          if (selId && byId[selId])
-            showCard(byId[selId]);
-        });
+        if (selId && byId[selId])
+          showCard(byId[selId]);
+      });
     }).catch(function (e) {
       if (first)
         el.note.textContent = T().loadFail + ': ' + e.message;
@@ -1458,10 +1562,6 @@
     el.names.textContent = t.names;
     el.zfit.title = t.fit;
     el.pdf.textContent = '⬇ ' + t.pdf;
-    if (el.upload) el.upload.textContent = lang === 'vi' ? '＋ Mặt bằng PDF mới' : (lang === 'zh' ? '＋ 新建 PDF 平面图' : '＋ New PDF Plan');
-    if (el['door-mode']) el['door-mode'].textContent = doorMode
-      ? (lang === 'vi' ? '✓ Nhấn bản vẽ để đặt cửa' : (lang === 'zh' ? '✓ 点击图纸放置门磁' : '✓ Click map to place door'))
-      : (lang === 'vi' ? '＋ Đặt cửa từ' : (lang === 'zh' ? '＋ 添加门磁' : '＋ Add Magnetic Door'));
 
     updateNext();
     renderLegend();
@@ -1537,10 +1637,17 @@
     });
 
     clearInterval(timer);
+    clearInterval(securityTimer);
+    document.removeEventListener('pointerdown', unlockAlarmAudio);
+    document.removeEventListener('keydown', unlockAlarmAudio);
+    document.addEventListener('pointerdown', unlockAlarmAudio, { passive: true });
+    document.addEventListener('keydown', unlockAlarmAudio, { passive: true });
 
     timer = setInterval(function () {
       reload(false);
     }, REFRESH_MS);
+    securityTimer = setInterval(pollSecurityState, 2500);
+    pollSecurityState();
   }
 
   function close() {
@@ -1549,7 +1656,12 @@
     el.overlay.classList.remove('active');
 
     clearInterval(timer);
+    clearInterval(securityTimer);
     timer = null;
+    securityTimer = null;
+    stopAlarmSiren();
+    document.removeEventListener('pointerdown', unlockAlarmAudio);
+    document.removeEventListener('keydown', unlockAlarmAudio);
 
     el.img.removeAttribute('src');
   }
