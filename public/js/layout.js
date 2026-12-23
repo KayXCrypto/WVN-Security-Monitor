@@ -1174,7 +1174,9 @@
         if (z) {
           var badge = mk('span', 'lay-security-badge alarm-badge-mini' +
             (z.state === 'alarm' ? ' badge-alarm' : z.state === 'trouble' ? ' badge-trouble' : ' badge-bypass'));
-          badge.innerHTML = '<i class="fas ' + (z.state === 'trouble' ? 'fa-wrench' : 'fa-bell') + '"></i>';
+          badge.innerHTML = z.state === 'trouble'
+            ? '<i class="fas fa-wrench"></i>'
+            : '<svg class="lay-security-badge-bell" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
           pin.appendChild(badge);
         }
         pin.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); showSecurityDoor(d); });
@@ -1193,7 +1195,13 @@
         pin.style.top = (Number(z.y) * H) + 'px';
         pin.title = (z.name || 'Alarm zone') + ' · ' + z.state + ' · ' + (z.last_cid_desc || '');
         pin.appendChild(mk('span', 'lay-security-diamond'));
-        pin.appendChild(mk('i', 'fas ' + (z.state === 'trouble' ? 'fa-wrench' : 'fa-bell') + ' lay-security-alarm-icon'));
+        if (z.state === 'trouble') {
+          pin.appendChild(mk('i', 'fas fa-wrench lay-security-alarm-icon'));
+        } else {
+          var bell = mk('span', 'lay-security-alarm-icon');
+          bell.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+          pin.appendChild(bell);
+        }
         if (z.state === 'trouble') pin.appendChild(mk('span', 'lay-security-fault', '!'));
         pin.appendChild(mk('span', 'lay-security-label', (z.state === 'trouble' ? '⚠ ' : '') + (z.name || ('Zone ' + z.zone_no))));
         pin.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); showSecurityZone(z); });
