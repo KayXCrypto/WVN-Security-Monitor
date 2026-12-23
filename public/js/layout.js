@@ -959,7 +959,7 @@
   }
 
 
-  var securitySourceError = false, securityPollBusy = false;
+  var securitySourceError = false, securityPollBusy = false, securityCardToken = 0;
   var seenAlarmKeys = {};
 
   function alarmKey(a) { return String(a.id) + ':' + String(a.active_since || ''); }
@@ -972,6 +972,7 @@
   }
 
   function openSecurityCard(title, rows, events) {
+    securityCardToken++;
     el.card.innerHTML = '';
     var close = mk('button', 'x', '×');
     close.onclick = function () { el.card.classList.remove('open'); };
@@ -1033,10 +1034,9 @@
       ['Panel low battery', zone.panel_low_battery ? 'YES' : 'No']
     ];
     openSecurityCard((zone.state === 'alarm' ? '🚨 ' : zone.state === 'trouble' ? '🔧 ' : '🔔 ') + (zone.name || 'Alarm zone'), rows);
+    var cardToken = securityCardToken;
     getJSON('/api/security-map/alarms/' + encodeURIComponent(zone.id) + '/events').then(function (j) {
-      if (el.card.classList.contains('open')) {
-        var old = el.card.querySelector('.lay-security-events, .lay-security-events-title');
-        if (old) { old.previousSibling && old.previousSibling.remove(); old.remove(); }
+      if (el.card.classList.contains('open') && cardToken === securityCardToken) {
         if (j.events && j.events.length) {
           el.card.appendChild(mk('h5', 'lay-security-events-title', 'Recent events'));
           var t = mk('table', 'lay-security-events');
@@ -1058,7 +1058,7 @@
 
     if (doorsVisible) {
       securityDoors.forEach(function (d) {
-        var z = zoneForDoor(d.id);
+        var z = alarmsVisible ? zoneForDoor(d.id) : null;
         var state = z ? z.state : 'normal';
         var pin = mk('button', 'lay-security-door state-' + state);
         pin.type = 'button';
@@ -1077,7 +1077,7 @@
 
     if (alarmsVisible) {
       securityZones.forEach(function (z) {
-        if (z.merged_on_plan || z.x == null || z.y == null) return;
+        if ((z.merged_on_plan && doorsVisible) || z.x == null || z.y == null) return;
         var pin = mk('button', 'lay-security-alarm state-' + (z.state || 'normal'));
         pin.type = 'button';
         pin.dataset.zoneId = z.id;
@@ -1085,7 +1085,7 @@
         pin.style.top = (Number(z.y) * H) + 'px';
         pin.title = (z.name || 'Alarm zone') + ' · ' + z.state + ' · ' + (z.last_cid_desc || '');
         pin.appendChild(mk('span', 'lay-security-diamond'));
-        pin.appendChild(mk('span', 'lay-security-alarm-icon', z.state === 'trouble' ? '⚒' : '♧'));
+        pin.appendChild(mk('span', 'lay-security-alarm-icon', z.state === 'trouble' ? '🔧' : z.state === 'bypass' ? '⛔' : z.state === 'alarm' ? '!' : '🔔'));
         if (z.state === 'trouble') pin.appendChild(mk('span', 'lay-security-fault', '!'));
         pin.appendChild(mk('span', 'lay-security-label', z.name || ('Zone ' + z.zone_no)));
         pin.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); showSecurityZone(z); });
@@ -1265,8 +1265,8 @@
 
     return Promise.all([
       getJSON(API + '/' + id + '/markers'),
-      getJSON('/api/security-map/' + id + '/doors').catch(function () { securitySourceError = true; return { doors: [] }; }),
-      getJSON('/api/security-map/' + id + '/alarms').catch(function () { securitySourceError = true; return { zones: [] }; }),
+      getJSON('/api/security-map/' + id + '/doors').catch(function () { securitySourceError = true; return { ok: false, doors: [] }; }),
+      getJSON('/api/security-map/' + id + '/alarms').catch(function () { securitySourceError = true; return { ok: false, zones: [] }; }),
       imgReady
     ]).then(function (r) {
       if (token !== loadToken)
@@ -1328,8 +1328,8 @@
 
       return Promise.all([
         getJSON(API + '/' + cur.id + '/markers'),
-        getJSON('/api/security-map/' + cur.id + '/doors').catch(function () { securitySourceError = true; return { doors: [] }; }),
-        getJSON('/api/security-map/' + cur.id + '/alarms').catch(function () { securitySourceError = true; return { zones: [] }; })
+        getJSON('/api/security-map/' + cur.id + '/doors').catch(function () { securitySourceError = true; return { ok: false, doors: [] }; }),
+        getJSON('/api/security-map/' + cur.id + '/alarms').catch(function () { securitySourceError = true; return { ok: false, zones: [] }; })
       ]).then(function (r) {
         markers = r[0].markers;
         securityDoors = r[1].doors || [];
