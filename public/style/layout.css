@@ -216,57 +216,97 @@
     filter: grayscale(100%);
 }
 
-/* Security Map read-only layers: doors and Honeywell IP Alarm II zones */
+/* Security Map read-only overlay — visual language ported from door/frontend/static/css.
+   Keep selectors scoped to the Node Camera Layout. */
 #lay-security-layer { position:absolute; inset:0; z-index:12; pointer-events:none; }
 .lay-security-door, .lay-security-alarm {
-  position:absolute; pointer-events:auto; display:flex; align-items:center; justify-content:center;
-  transform:translate(-50%,-50%) scale(var(--inv,1)); transform-origin:center;
-  cursor:pointer; padding:0; color:#fff; box-shadow:0 2px 7px rgba(0,0,0,.42);
+  position:absolute; display:flex; align-items:center; justify-content:center;
+  transform:translate(-50%,-50%) scale(var(--inv,1)); transform-origin:50% 50%;
+  cursor:pointer; padding:0; pointer-events:auto; color:#fff;
 }
 .lay-security-door {
-  width:30px; height:30px; border:2px solid #fff; border-radius:8px;
-  background:#1478b8; font-size:16px;
+  width:24px; height:24px; margin:-12px 0 0 -12px; border:2px solid #fff; border-radius:6px;
+  background:#6b4a2f; box-shadow:0 1px 5px rgba(0,0,0,.42); font-size:11px; z-index:3;
 }
-.lay-security-door.state-normal { background:#1478b8; }
-.lay-security-door.state-alarm { background:#dc2626; border-color:#fff; animation:laySecurityBlink 1s infinite; }
-.lay-security-door.state-trouble { background:#334155; border:2px solid #f59e0b; color:#fbbf24; }
-.lay-security-door.state-bypass { background:#64748b; }
-.lay-security-door-icon { line-height:1; }
+.lay-security-door.src-ocs { background:#6d3fa0; }
+.lay-security-door.is-alarming { z-index:10; background:#dc2626; }
+.lay-security-door.is-trouble { background:#d97706; }
+.lay-security-door.is-bypass { background:#64748b; }
+.lay-security-door-icon { font-size:11px; line-height:1; pointer-events:none; }
 .lay-security-badge {
-  position:absolute; right:-7px; top:-7px; width:16px; height:16px; border-radius:50%;
-  display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:900;
-  color:#fff; background:#ea580c; border:1px solid #fff;
+  position:absolute; top:-7px; right:-7px; width:15px; height:15px; border-radius:50%;
+  display:flex; align-items:center; justify-content:center; background:#ea580c; color:#fff;
+  border:1.5px solid #fff; font-size:8px; pointer-events:none; box-shadow:0 1px 3px rgba(0,0,0,.4);
 }
-.lay-security-badge.badge-alarm { background:#dc2626; }
-.lay-security-badge.badge-trouble { background:#334155; color:#fbbf24; border:2px solid #f59e0b; }
+.lay-security-badge.badge-alarm { background:#991b1b; }
+.lay-security-badge.badge-trouble { background:#334155; color:#fde047; border-color:#f59e0b; }
 .lay-security-badge.badge-bypass { background:#64748b; }
 .lay-security-label {
-  position:absolute; left:50%; top:calc(100% + 5px); transform:translateX(-50%) scale(var(--inv,1));
-  transform-origin:top center; max-width:150px; padding:2px 5px; border-radius:4px;
-  background:rgba(15,23,42,.86); color:#fff; font:600 10px/1.3 Arial,sans-serif;
-  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:none;
+  position:absolute; top:25px; left:50%; transform:translateX(-50%) scale(var(--inv,1));
+  transform-origin:top center; white-space:nowrap; max-width:150px; overflow:hidden; text-overflow:ellipsis;
+  padding:0 5px; border:1px solid rgba(15,23,42,.12); border-radius:4px;
+  background:rgba(255,255,255,.94); color:#1e293b; font:700 10px/15px Arial,sans-serif;
+  pointer-events:none; display:none;
 }
-.lay-security-alarm { width:32px; height:32px; background:transparent; border:0; }
+.lay-labels .lay-security-label, .lay-security-door:hover .lay-security-label,
+.lay-security-door:focus-visible .lay-security-label, .lay-security-alarm:hover .lay-security-label,
+.lay-security-alarm:focus-visible .lay-security-label { display:block; }
+.lay-security-alarm {
+  width:26px; height:26px; margin:-13px 0 0 -13px; z-index:4; background:transparent; border:0;
+}
 .lay-security-diamond {
-  position:absolute; inset:2px; border-radius:4px; transform:rotate(45deg);
-  background:#ea580c; border:2px solid #fff; box-shadow:0 2px 7px rgba(0,0,0,.4);
+  position:absolute; width:19px; height:19px; border-radius:4px; transform:rotate(45deg);
+  background:#ea580c; border:2px solid #fff; box-shadow:0 1px 5px rgba(0,0,0,.42);
+  transition:background .14s;
 }
-.lay-security-alarm-icon { position:relative; z-index:1; color:#fff; font-size:15px; line-height:1; }
-.lay-security-alarm.state-alarm .lay-security-diamond { background:#dc2626; animation:laySecurityBlink 1s infinite; }
-.lay-security-alarm.state-trouble .lay-security-diamond { background:#334155; border-color:#f59e0b; }
-.lay-security-alarm.state-trouble .lay-security-alarm-icon { color:#fbbf24; }
-.lay-security-alarm.state-bypass .lay-security-diamond { background:#64748b; }
+.lay-security-alarm-icon { position:relative; z-index:1; color:#fff; font-size:9.5px; pointer-events:none; }
+.lay-security-alarm.st-trouble { z-index:6; }
+.lay-security-alarm.st-trouble .lay-security-diamond {
+  background:#334155; border:2.5px solid #f59e0b;
+  box-shadow:0 0 0 1.5px rgba(255,255,255,.92),0 2px 6px rgba(0,0,0,.42);
+}
+.lay-security-alarm.st-trouble .lay-security-alarm-icon { color:#fde047; font-size:9px; }
+.lay-security-alarm.st-bypass .lay-security-diamond { background:#64748b; }
+.lay-security-alarm.st-alarm { z-index:10; }
+.lay-security-alarm.st-alarm .lay-security-diamond {
+  width:24px; height:24px; background:#dc2626; border-width:2.5px;
+  animation:laySecurityFlash .9s ease-in-out infinite;
+}
+.lay-security-alarm.st-alarm .lay-security-alarm-icon { font-size:12px; }
+.lay-security-alarm.st-alarm .lay-security-label {
+  display:block; top:32px; max-width:220px; padding:2px 9px; background:#dc2626; color:#fff;
+  border:1.5px solid #fff; box-shadow:0 3px 14px rgba(220,38,38,.65); font-size:12px; line-height:17px;
+}
+.lay-security-alarm.st-trouble .lay-security-label { background:#fffbeb; color:#92400e; border-color:#f59e0b; }
 .lay-security-fault {
-  position:absolute; z-index:2; top:-5px; right:-5px; width:14px; height:14px; border-radius:50%;
-  background:#f59e0b; color:#111827; border:1px solid #fff; font:bold 10px/13px Arial,sans-serif;
+  position:absolute; top:-4px; right:-4px; width:13px; height:13px; border-radius:50%;
+  display:flex; align-items:center; justify-content:center; background:#d97706; color:#fff;
+  border:1.5px solid #fff; font:bold 9px/1 Arial,sans-serif; box-shadow:0 1px 3px rgba(0,0,0,.4);
 }
-.lay-security-door.alarm-focus, .lay-security-alarm.alarm-focus { outline:4px solid rgba(220,38,38,.75); outline-offset:5px; }
-.lay-security-door.state-alarm::after, .lay-security-alarm.state-alarm::after {
-  content:''; position:absolute; inset:-9px; border:2px solid #dc2626; border-radius:50%;
-  animation:laySecurityRing 1.25s infinite; pointer-events:none;
+.lay-security-door.is-alarming::before, .lay-security-door.is-alarming::after,
+.lay-security-alarm.st-alarm::before, .lay-security-alarm.st-alarm::after {
+  content:""; position:absolute; left:50%; top:50%; width:28px; height:28px;
+  border-radius:50%; border:3px solid #ef4444; pointer-events:none;
+  animation:laySecurityRadar 1.5s ease-out infinite;
 }
-@keyframes laySecurityBlink { 0%,100%{filter:brightness(1)} 50%{filter:brightness(1.7)} }
-@keyframes laySecurityRing { 0%{transform:scale(.75);opacity:.9} 100%{transform:scale(1.8);opacity:0} }
+.lay-security-door.is-alarming::after, .lay-security-alarm.st-alarm::after { animation-delay:.75s; }
+.lay-security-door.is-alarming .lay-security-label {
+  display:block; background:#dc2626; color:#fff; border:1.5px solid #fff; font-size:12px;
+  box-shadow:0 3px 14px rgba(220,38,38,.65);
+}
+.lay-security-door.is-trouble .lay-security-label { background:#fffbeb; color:#92400e; border-color:#f59e0b; }
+@keyframes laySecurityFlash {
+  0%,100% { background:#dc2626; box-shadow:0 0 0 3px rgba(255,255,255,.95),0 0 0 8px rgba(220,38,38,.82),0 0 26px 8px rgba(220,38,38,.65); }
+  50% { background:#ef4444; box-shadow:0 0 0 4px #fff,0 0 0 14px rgba(239,68,68,.55),0 0 40px 16px rgba(239,68,68,.85); }
+}
+@keyframes laySecurityRadar {
+  0% { transform:translate(-50%,-50%) scale(.9); opacity:.95; }
+  70% { opacity:.42; }
+  100% { transform:translate(-50%,-50%) scale(2.2); opacity:0; }
+}
+.lay-security-door.alarm-focus, .lay-security-alarm.alarm-focus {
+  outline:4px solid rgba(220,38,38,.75); outline-offset:5px;
+}
 .lay-alarm-hud {
   position:absolute; z-index:30; left:12px; top:12px; max-width:min(760px,calc(100% - 24px));
   display:flex; align-items:center; gap:7px; flex-wrap:wrap; padding:7px;
@@ -286,5 +326,4 @@
   .lay-alarm-hud { left:6px; top:6px; max-width:calc(100% - 12px); font-size:11px; }
   .lay-security-label { max-width:90px; font-size:9px; }
 }
-
 .lay-stage:not(.lay-labels) .lay-security-label { display:none; }
