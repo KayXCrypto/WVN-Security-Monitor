@@ -8,7 +8,10 @@ try:
     sys.stderr.reconfigure(encoding='utf-8')
 except:
     pass
-from db_config import db_source_params, db_dest_params
+try:
+    from .db_config import db_source_params, db_dest_params
+except ImportError:
+    from db_config import db_source_params, db_dest_params
 
 # Tên bảng nguồn và bảng đích
 source_table_name = "security_door_camera"
