@@ -212,6 +212,9 @@
 
   var lang = 'zh', built = false, timer = null;
   var plans = [], plan = null, markers = [], byId = {}, selId = null, namesOn = true;
+  var securityDoors = [], securityZones = [], activeAlarms = [], lowBatteryPanels = [];
+  var doorsVisible = true, alarmsVisible = true, securityStamp = '', securityStateReady = false;
+  var securityTimer = null, sirenTimer = null, audioCtx = null, sirenMuted = false, securityLayerReady = false;
   var W = 1, H = 1, view = { s: 1, tx: 0, ty: 0 }, fitS = 1, loadToken = 0;
   var updatedAt = '';
   var el = {};
@@ -260,6 +263,8 @@
       '<input id="lay-q" type="search" autocomplete="off">' +
       '<button class="lay-btn" id="lay-names"></button>' +
       '<button class="lay-btn" id="lay-pdf" disabled></button>' +
+      '<button class="lay-btn" id="lay-doors-toggle" type="button">🚪 Doors</button>' +
+      '<button class="lay-btn" id="lay-alarms-toggle" type="button">⚠ Alarms</button>' +
       '<button class="lay-btn lay-warnbtn" id="lay-next" hidden></button>' +
       '<div class="lay-legend" id="lay-legend"></div>' +
       '<span class="lay-updated" id="lay-updated"></span>' +
@@ -267,8 +272,13 @@
       '</div>' +
       '<div class="lay-body">' +
       '<div class="lay-viewport" id="lay-vp">' +
+      '<div class="lay-alarm-hud" id="lay-alarm-hud" hidden>' +
+      '<button type="button" id="lay-alarm-next" class="lay-alarm-banner"></button>' +
+      '<button type="button" id="lay-alarm-mute" class="lay-alarm-mute">Mute siren</button>' +
+      '<span id="lay-panel-battery" class="lay-panel-battery" hidden></span>' +
+      '</div>' +
       '<div class="lay-stage" id="lay-stage"><img id="lay-img" alt="">' +
-      '<svg class="lay-cones" id="lay-cones"></svg><div id="lay-pins"></div></div>' +
+      '<svg class="lay-cones" id="lay-cones"></svg><div id="lay-pins"></div><div id="lay-security-layer"></div></div>' +
       '</div>' +
       '<div class="lay-note" id="lay-note"></div>' +
       '<div class="lay-zoom"><button id="lay-zin">+</button><button id="lay-zout">&minus;</button><button id="lay-zfit" title="Fit">&#9974;</button></div>' +
@@ -282,7 +292,9 @@
     [
       'overlay', 'title', 'plan', 'q', 'names', 'legend', 'x',
       'vp', 'stage', 'img', 'cones', 'pins', 'note', 'zin',
-      'zout', 'zfit', 'find', 'card', 'pdf', 'next', 'updated'
+      'zout', 'zfit', 'find', 'card', 'pdf', 'next', 'updated',
+      'security-layer', 'doors-toggle', 'alarms-toggle', 'alarm-hud',
+      'alarm-next', 'alarm-mute', 'panel-battery'
     ].forEach(function (k) {
       el[k] = $(k === 'overlay' ? 'lay-overlay' : 'lay-' + k);
     });
@@ -291,6 +303,22 @@
     el.planList = $('lay-plan-list');
 
     el.x.onclick = close;
+    el['doors-toggle'].onclick = function () {
+      doorsVisible = !doorsVisible;
+      el['doors-toggle'].classList.toggle('on', doorsVisible);
+      renderSecurityLayers();
+    };
+    el['alarms-toggle'].onclick = function () {
+      alarmsVisible = !alarmsVisible;
+      el['alarms-toggle'].classList.toggle('on', alarmsVisible);
+      renderSecurityLayers();
+    };
+    el['alarm-next'].onclick = function () { if (activeAlarms[0]) focusActiveAlarm(activeAlarms[0]); };
+    el['alarm-mute'].onclick = function () {
+      sirenMuted = true;
+      stopAlarmSiren();
+      el['alarm-mute'].textContent = 'Siren muted';
+    };
     el.names.onclick = function () {
       namesOn = !namesOn;
       applyNames();
