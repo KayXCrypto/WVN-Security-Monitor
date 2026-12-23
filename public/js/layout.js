@@ -1100,11 +1100,17 @@
     updateAlarmHud();
   }
 
+  function securityMapUrl(mapId, endpoint) {
+    var qs = 'name=' + encodeURIComponent(plan && plan.name || '') +
+      '&building=' + encodeURIComponent(plan && plan.building || '');
+    return '/api/security-map/' + mapId + '/' + endpoint + '?' + qs;
+  }
+
   function loadSecurityMapData(mapId) {
     if (!mapId) return Promise.resolve();
     return Promise.all([
-      getJSON('/api/security-map/' + mapId + '/doors').catch(function () { securitySourceError = true; return { doors: [] }; }),
-      getJSON('/api/security-map/' + mapId + '/alarms').catch(function () { securitySourceError = true; return { zones: [], low_battery_panels: [] }; })
+      getJSON(securityMapUrl(mapId, 'doors')).catch(function () { securitySourceError = true; return { ok: false, doors: [] }; }),
+      getJSON(securityMapUrl(mapId, 'alarms')).catch(function () { securitySourceError = true; return { ok: false, zones: [], low_battery_panels: [] }; })
     ]).then(function (r) {
       securityDoors = r[0].doors || [];
       securityZones = r[1].zones || [];
@@ -1191,8 +1197,17 @@
       }
       el.note.textContent = '🚨 ALARM: ' + (a.door_name || a.name || ('Zone ' + a.zone_no)) + ' · ' + (a.map_name || a.panel_name || '');
     };
-    if (Number(plan && plan.id) === Number(a.map_id)) go();
-    else openPlan(Number(a.map_id)).then(go);
+    var target = plans.filter(function (p) {
+      return Number(p.id) === Number(a.map_id) ||
+        (String(p.name || '').toLowerCase() === String(a.map_name || '').toLowerCase() &&
+         String(p.building || '').toLowerCase() === String(a.map_building || '').toLowerCase());
+    })[0];
+    if (!target) {
+      el.note.textContent = 'ALARM: ' + (a.door_name || a.name || 'Zone') + ' — không tìm thấy tầng tương ứng trong Camera Layout.';
+      return;
+    }
+    if (Number(plan && plan.id) === Number(target.id)) go();
+    else openPlan(target.id).then(go);
   }
 
   function pollSecurityState() {
@@ -1265,8 +1280,8 @@
 
     return Promise.all([
       getJSON(API + '/' + id + '/markers'),
-      getJSON('/api/security-map/' + id + '/doors').catch(function () { securitySourceError = true; return { ok: false, doors: [] }; }),
-      getJSON('/api/security-map/' + id + '/alarms').catch(function () { securitySourceError = true; return { ok: false, zones: [] }; }),
+      getJSON(securityMapUrl(id, 'doors')).catch(function () { securitySourceError = true; return { ok: false, doors: [] }; }),
+      getJSON(securityMapUrl(id, 'alarms')).catch(function () { securitySourceError = true; return { ok: false, zones: [] }; }),
       imgReady
     ]).then(function (r) {
       if (token !== loadToken)
@@ -1328,8 +1343,8 @@
 
       return Promise.all([
         getJSON(API + '/' + cur.id + '/markers'),
-        getJSON('/api/security-map/' + cur.id + '/doors').catch(function () { securitySourceError = true; return { ok: false, doors: [] }; }),
-        getJSON('/api/security-map/' + cur.id + '/alarms').catch(function () { securitySourceError = true; return { ok: false, zones: [] }; })
+        getJSON(securityMapUrl(cur.id, 'doors')).catch(function () { securitySourceError = true; return { ok: false, doors: [] }; }),
+        getJSON(securityMapUrl(cur.id, 'alarms')).catch(function () { securitySourceError = true; return { ok: false, zones: [] }; })
       ]).then(function (r) {
         markers = r[0].markers;
         securityDoors = r[1].doors || [];
