@@ -144,7 +144,8 @@ const routerFor = (pool, logger = console) => {
                d.name AS door_name, d.map_id AS door_map_id,
                z.map_id AS zone_map_id,
                COALESCE(d.map_id, z.map_id) AS map_id,
-               COALESCE(d.x, z.x) AS x, COALESCE(d.y, z.y) AS y
+               CASE WHEN d.map_id = $1 THEN d.x ELSE z.x END AS x,
+               CASE WHEN d.map_id = $1 THEN d.y ELSE z.y END AS y
         FROM ip_alarm_zones z
         JOIN ip_alarm_panels p ON p.panel_mac = z.panel_mac
         LEFT JOIN security_door d ON d.id = z.linked_door_id
