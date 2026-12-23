@@ -41,11 +41,15 @@ const routerFor = (pool, logger = console) => {
     }
 
     const matches = await pool.query(
-      `SELECT id FROM camera_map
-       WHERE LOWER(name) = LOWER($1)
-         AND LOWER(COALESCE(building, '')) = LOWER($2)
-       ORDER BY id LIMIT 2`,
-      [name, building]
+      building
+        ? `SELECT id FROM camera_map
+           WHERE LOWER(name) = LOWER($1)
+             AND LOWER(COALESCE(building, '')) = LOWER($2)
+           ORDER BY id LIMIT 2`
+        : `SELECT id FROM camera_map
+           WHERE LOWER(name) = LOWER($1)
+           ORDER BY id LIMIT 2`,
+      building ? [name, building] : [name]
     );
     if (matches.rows.length === 1) return Number(matches.rows[0].id);
     res.status(matches.rows.length ? 409 : 404).json({
