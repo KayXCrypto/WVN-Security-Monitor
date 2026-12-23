@@ -994,7 +994,7 @@
     return '/cameras/thumb/' + encodeURIComponent(nvrIp) + '/' + encodeURIComponent(channelId);
   }
   function parseMarkerChannels(raw) {
-    var out = [], re = /([0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+)\\s+CH(\\d+)/gi, m;
+    var out = [], re = /([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)\s+CH(\d+)/gi, m;
     while ((m = re.exec(String(raw || ''))) !== null) out.push({ nvr_ip:m[1], channel_id:Number(m[2]) });
     return out;
   }
@@ -1026,7 +1026,7 @@
   function securityCameraPane(entity) {
     var cams = Array.isArray(entity.cameras) ? entity.cameras : [];
     var html = '<div class="lay-sec-section-title">LINKED CAMERAS (' + cams.length + ')</div>';
-    if (!cams.length) html += '<div class="lay-sec-empty">No camera linked yet.</div>';
+    if (!cams.length) html += '<div class="lay-sec-empty">No camera is linked to this door. Check suggested nearby cameras below.</div>';
     else html += cams.map(function(c){
       var m=markers.find(function(x){
         return parseMarkerChannels(x.channels).some(function(ch){return ch.nvr_ip===c.nvr_ip && Number(ch.channel_id)===Number(c.channel_id);});
