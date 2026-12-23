@@ -19,6 +19,44 @@ const routerFor = (pool, logger = console) => {
   };
   const fmt = (v) => v instanceof Date ? v.toISOString() : v;
 
+  async function resolveMapId(req, res) {
+    const requested = id(req.params.mapId);
+    if (!requested) {
+      res.status(400).json({ ok: false, error: 'Invalid map id' });
+      return null;
+    }
+    const name = String(req.query.name || '').trim();
+    const building = String(req.query.building || '').trim();
+    if (!name) return requested;
+
+    const byId = await pool.query(
+      "SELECT id, name, COALESCE(building, '') AS building FROM camera_map WHERE id = $1",
+      [requested]
+    );
+    const exact = byId.rows[0];
+    if (exact &&
+        String(exact.name || '').toLowerCase() === name.toLowerCase() &&
+        String(exact.building || '').toLowerCase() === building.toLowerCase()) {
+      return Number(exact.id);
+    }
+
+    const matches = await pool.query(
+      `SELECT id FROM camera_map
+       WHERE LOWER(name) = LOWER($1)
+         AND LOWER(COALESCE(building, '')) = LOWER($2)
+       ORDER BY id LIMIT 2`,
+      [name, building]
+    );
+    if (matches.rows.length === 1) return Number(matches.rows[0].id);
+    res.status(matches.rows.length ? 409 : 404).json({
+      ok: false,
+      error: matches.rows.length
+        ? 'Floor plan name/building is ambiguous in Security Map'
+        : 'Floor plan not found in Security Map'
+    });
+    return null;
+  }
+
   async function lowBatteryPanels() {
     const q = await pool.query(`
       SELECT panel_mac, name, panel_ip, online, last_seen, last_keypad
@@ -53,7 +91,7 @@ const routerFor = (pool, logger = console) => {
                z.zone_no, z.name, z.state, z.last_cid, z.last_cid_desc,
                z.active_since, z.last_event_at, z.linked_door_id,
                d.name AS door_name, COALESCE(d.map_id, z.map_id) AS map_id,
-               m.name AS map_name, COALESCE(d.x, z.x) AS x, COALESCE(d.y, z.y) AS y
+               m.name AS map_name, m.building AS map_building, COALESCE(d.x, z.x) AS x, COALESCE(d.y, z.y) AS y
         FROM ip_alarm_zones z
         JOIN ip_alarm_panels p ON p.panel_mac = z.panel_mac
         LEFT JOIN security_door d ON d.id = z.linked_door_id
@@ -80,8 +118,8 @@ const routerFor = (pool, logger = console) => {
   }));
 
   r.get('/:mapId/doors', safe(async (req, res) => {
-    const mapId = id(req.params.mapId);
-    if (!mapId) return res.status(400).json({ ok: false, error: 'Invalid map id' });
+    const mapId = await resolveMapId(req, res);
+    if (!mapId) return;
     const q = await pool.query(`
       SELECT d.id, d.map_id, d.x, d.y, d.name, d.source, d.ext_ref,
              COALESCE(d.note, '') AS note,
@@ -92,12 +130,12 @@ const routerFor = (pool, logger = console) => {
       GROUP BY d.id
       ORDER BY d.name, d.id
     `, [mapId]);
-    res.json({ ok: true, doors: q.rows });
+    res.json({ ok: true, source_map_id: mapId, doors: q.rows });
   }));
 
   r.get('/:mapId/alarms', safe(async (req, res) => {
-    const mapId = id(req.params.mapId);
-    if (!mapId) return res.status(400).json({ ok: false, error: 'Invalid map id' });
+    const mapId = await resolveMapId(req, res);
+    if (!mapId) return;
     const [zones, low] = await Promise.all([
       pool.query(`
         SELECT z.id, z.panel_mac, p.name AS panel_name, p.panel_ip, p.online AS panel_online,
@@ -118,6 +156,7 @@ const routerFor = (pool, logger = console) => {
     const lowSet = new Set(low.rows.map((x) => x.panel_mac));
     res.json({
       ok: true,
+      source_map_id: mapId,
       zones: zones.rows.map((x) => ({
         ...x,
         active_since: fmt(x.active_since),
