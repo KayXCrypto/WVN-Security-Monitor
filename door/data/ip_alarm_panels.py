@@ -8,23 +8,7 @@ try:
     sys.stderr.reconfigure(encoding='utf-8')
 except:
     pass
-# Thông tin kết nối cho cơ sở dữ liệu nguồn
-db_source_params = {
-    "database": "network_monitor",
-    "user": "otkanban",
-    "password": "WVN@OTKANBAN",
-    "host": "10.69.22.130",
-    "port": "5432",
-}
-
-# Thông tin kết nối cho cơ sở dữ liệu đích
-db_dest_params = {
-    "database": "VNCCISQ1",
-    "user": "itdmd",
-    "password": "T_cTe09pVM^Ijyvw",
-    "host": "10.69.20.68",
-    "port": "5433",
-}
+from db_config import db_source_params, db_dest_params
 
 # Tên bảng nguồn và bảng đích
 source_table_name = "ip_alarm_panels"
