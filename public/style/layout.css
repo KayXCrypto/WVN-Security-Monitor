@@ -329,3 +329,75 @@
 .lay-stage:not(.lay-labels) .lay-security-label { display:none; }
 .lay-stage:not(.lay-labels) .lay-security-alarm.st-alarm .lay-security-label,
 .lay-stage:not(.lay-labels) .lay-security-door.is-alarming .lay-security-label { display:block; }
+
+
+/* Security detail inspector — layout adapted from door/frontend drawer */
+.lay-card.security-inspector {
+  width: min(440px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  right: 12px; top: 12px; bottom: 12px;
+  padding: 0; overflow: hidden; display: none;
+  background: #151922; color: #eef2f8; border: 1px solid #343b49;
+  border-radius: 16px; box-shadow: 0 18px 50px rgba(0,0,0,.48);
+  font-size: 13px; z-index: 35;
+}
+.lay-card.security-inspector.open { display:flex; flex-direction:column; }
+.lay-sec-head { display:flex; align-items:center; gap:12px; padding:18px 16px; flex:0 0 auto;
+  background:#38251f; border-bottom:1px solid rgba(255,255,255,.09); }
+.lay-sec-head.is-alarm { background:#512322; }
+.lay-sec-head.is-trouble { background:#49351b; }
+.lay-sec-head-icon { width:54px;height:54px;flex:0 0 54px;border-radius:13px;display:flex;align-items:center;justify-content:center;
+  background:#f59e0b;color:#fff;font-size:23px;box-shadow:0 5px 16px rgba(0,0,0,.2); }
+.lay-sec-head.is-alarm .lay-sec-head-icon { background:#dc2626; }
+.lay-sec-head-title { min-width:0;flex:1;display:flex;flex-direction:column;gap:5px; }
+.lay-sec-head-title strong {font-size:17px;line-height:1.25;color:#fff;overflow-wrap:anywhere;}
+.lay-sec-head-title small {font-size:12px;color:#d4d8e0;line-height:1.4;}
+.lay-sec-state {font-size:11px;font-weight:800;padding:5px 9px;border-radius:999px;background:#166534;color:#dcfce7;white-space:nowrap;}
+.lay-sec-state.alarm {background:#991b1b;color:#fee2e2;}
+.lay-sec-state.trouble {background:#92400e;color:#fef3c7;}
+.lay-sec-state.bypass {background:#475569;color:#e2e8f0;}
+.lay-sec-close {border:0;background:transparent;color:#e5e7eb;font-size:25px;cursor:pointer;padding:3px 5px;align-self:flex-start;}
+.lay-sec-fault,.lay-sec-alert {margin:10px 14px 0;padding:11px 13px;border:1px solid #a66a18;border-radius:9px;background:#392b1b;color:#fde68a;display:flex;gap:10px;align-items:center;font-weight:700;line-height:1.45;}
+.lay-sec-alert {border-color:#8c3b35;background:#3b2224;color:#fecaca;}
+.lay-sec-fault i,.lay-sec-alert i {font-size:17px;flex:0 0 auto;}
+.lay-sec-meta-grid {padding:13px 15px;display:grid;grid-template-columns:1fr 1fr;gap:11px;border-bottom:1px solid #303746;}
+.lay-sec-meta-grid div {min-width:0;display:flex;flex-direction:column;gap:4px;}
+.lay-sec-meta-grid small {font-size:9px;letter-spacing:.08em;color:#98a2b3;font-weight:800;}
+.lay-sec-meta-grid strong {font-size:12px;color:#f3f4f6;overflow-wrap:anywhere;}
+.lay-sec-tabs {display:flex;flex:0 0 auto;border-bottom:1px solid #303746;background:#1c222d;}
+.lay-sec-tabs button {flex:1;min-width:0;border:0;border-bottom:3px solid transparent;background:transparent;color:#cbd5e1;padding:13px 6px 11px;
+  font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;}
+.lay-sec-tabs button.active {color:#fff;border-bottom-color:#0ea5e9;background:#202b3b;}
+.lay-sec-tabs button b {background:#334155;color:#e2e8f0;border-radius:99px;padding:2px 7px;font-size:10px;}
+.lay-sec-body {flex:1;min-height:0;overflow:auto;padding:14px;background:#151922;}
+.lay-sec-body [hidden] {display:none!important;}
+.lay-sec-section-title {font-size:11px;font-weight:800;letter-spacing:.055em;color:#cbd5e1;margin:2px 0 11px;}
+.lay-sec-empty {padding:22px 8px;text-align:center;color:#aeb8c8;font-size:13px;}
+.lay-sec-empty i {display:block;font-size:24px;margin-bottom:9px;color:#64748b;}
+.lay-sec-empty strong,.lay-sec-empty small {display:block;}
+.lay-sec-empty small {margin-top:6px;color:#8490a2;line-height:1.45;}
+.lay-sec-info {padding:10px;border:1px solid #344155;border-radius:8px;color:#cbd5e1;background:#1c2532;line-height:1.5;margin-bottom:10px;}
+.lay-sec-pick {width:100%;height:42px;border:0;border-radius:9px;background:#087fc2;color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;gap:9px;margin:10px 0 20px;}
+.lay-sec-pick:disabled {opacity:.68;cursor:not-allowed;}
+.lay-sec-pick span {font-size:9px;text-transform:uppercase;background:rgba(0,0,0,.18);padding:3px 6px;border-radius:5px;}
+.lay-sec-camera {display:flex;align-items:center;gap:10px;padding:9px;margin:7px 0;border:1px solid #303a4a;border-radius:10px;background:#1c222d;}
+.lay-sec-camera-thumb {width:58px;height:48px;flex:0 0 58px;border-radius:7px;background:#303a4a;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:20px;}
+.lay-sec-camera-info {flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;}
+.lay-sec-camera-info strong {font-size:12px;color:#f1f5f9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.lay-sec-camera-info small {font-size:10px;color:#94a3b8;}
+.lay-sec-locate {width:34px;height:32px;border:1px solid #465367;border-radius:7px;background:#273244;color:#dbeafe;cursor:pointer;}
+.lay-sec-event {display:flex;align-items:center;gap:9px;padding:10px 0;border-bottom:1px solid #303746;}
+.lay-sec-event-icon {width:29px;height:29px;flex:0 0 29px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#78350f;color:#fde68a;}
+.lay-sec-event-icon.restore {background:#14532d;color:#bbf7d0;}
+.lay-sec-event-body {flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;}
+.lay-sec-event-body strong {font-size:11px;color:#e5e7eb;line-height:1.4;}
+.lay-sec-event-body small,.lay-sec-event time {font-size:9px;color:#94a3b8;}
+.lay-sec-event time {max-width:100px;text-align:right;line-height:1.35;}
+@media(max-width:720px) {
+ .lay-card.security-inspector {width:calc(100% - 16px);right:8px;top:auto;bottom:8px;max-height:78%;border-radius:14px;}
+ .lay-sec-head {padding:12px;}
+ .lay-sec-head-icon {width:44px;height:44px;flex-basis:44px;font-size:19px;}
+ .lay-sec-head-title strong {font-size:14px;}
+ .lay-sec-meta-grid {padding:10px 12px;}
+ .lay-sec-body {padding:11px;}
+}
