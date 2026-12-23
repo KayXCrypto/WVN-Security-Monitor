@@ -127,7 +127,17 @@ const routerFor = (pool, logger = console) => {
     const q = await pool.query(`
       SELECT d.id, d.map_id, d.x, d.y, d.name, d.source, d.ext_ref,
              COALESCE(d.note, '') AS note,
-             COUNT(dc.id)::int AS camera_count
+             COUNT(dc.id)::int AS camera_count,
+             COALESCE(
+               json_agg(json_build_object(
+                 'id', dc.id,
+                 'nvr_ip', dc.nvr_ip,
+                 'channel_id', dc.channel_id,
+                 'camera_name', dc.camera_name,
+                 'camera_ip', dc.camera_ip
+               ) ORDER BY dc.id) FILTER (WHERE dc.id IS NOT NULL),
+               '[]'::json
+             ) AS cameras
       FROM security_door d
       LEFT JOIN security_door_camera dc ON dc.door_id = d.id
       WHERE d.map_id = $1

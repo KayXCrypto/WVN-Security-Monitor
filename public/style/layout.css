@@ -382,6 +382,7 @@
 .lay-sec-pick span {font-size:9px;text-transform:uppercase;background:rgba(0,0,0,.18);padding:3px 6px;border-radius:5px;}
 .lay-sec-camera {display:flex;align-items:center;gap:10px;padding:9px;margin:7px 0;border:1px solid #303a4a;border-radius:10px;background:#1c222d;}
 .lay-sec-camera-thumb {width:58px;height:48px;flex:0 0 58px;border-radius:7px;background:#303a4a;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:20px;}
+  position:relative; overflow:hidden; padding:0; border:0; cursor:zoom-in;
 .lay-sec-camera-info {flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;}
 .lay-sec-camera-info strong {font-size:12px;color:#f1f5f9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .lay-sec-camera-info small {font-size:10px;color:#94a3b8;}
@@ -401,3 +402,10 @@
  .lay-sec-meta-grid {padding:10px 12px;}
  .lay-sec-body {padding:11px;}
 }
+
+
+.lay-sec-camera-thumb img {width:100%;height:100%;object-fit:cover;display:block;}
+.lay-sec-camera-thumb i {position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;color:#94a3b8;}
+.lay-sec-camera-thumb:not(.is-missing) i {opacity:0;}
+.lay-sec-camera-thumb.is-missing {background:#303a4a;}
+.lay-sec-camera-thumb.is-missing i {opacity:1;}
