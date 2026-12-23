@@ -286,3 +286,5 @@
   .lay-alarm-hud { left:6px; top:6px; max-width:calc(100% - 12px); font-size:11px; }
   .lay-security-label { max-width:90px; font-size:9px; }
 }
+
+.lay-stage:not(.lay-labels) .lay-security-label { display:none; }
