@@ -327,3 +327,5 @@
   .lay-security-label { max-width:90px; font-size:9px; }
 }
 .lay-stage:not(.lay-labels) .lay-security-label { display:none; }
+.lay-stage:not(.lay-labels) .lay-security-alarm.st-alarm .lay-security-label,
+.lay-stage:not(.lay-labels) .lay-security-door.is-alarming .lay-security-label { display:block; }
