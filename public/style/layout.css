@@ -225,7 +225,7 @@
   cursor:pointer; padding:0; pointer-events:auto; color:#fff;
 }
 .lay-security-door {
-  width:24px; height:24px; margin:-12px 0 0 -12px; border:2px solid #fff; border-radius:6px;
+  width:24px; height:24px; margin:0; border:2px solid #fff; border-radius:6px;
   background:#6b4a2f; box-shadow:0 1px 5px rgba(0,0,0,.42); font-size:11px; z-index:3;
 }
 .lay-security-door.src-ocs { background:#6d3fa0; }
@@ -242,7 +242,7 @@
 .lay-security-badge.badge-trouble { background:#334155; color:#fde047; border-color:#f59e0b; }
 .lay-security-badge.badge-bypass { background:#64748b; }
 .lay-security-label {
-  position:absolute; top:25px; left:50%; transform:translateX(-50%) scale(var(--inv,1));
+  position:absolute; top:25px; left:50%; transform:translateX(-50%);
   transform-origin:top center; white-space:nowrap; max-width:150px; overflow:hidden; text-overflow:ellipsis;
   padding:0 5px; border:1px solid rgba(15,23,42,.12); border-radius:4px;
   background:rgba(255,255,255,.94); color:#1e293b; font:700 10px/15px Arial,sans-serif;
@@ -252,7 +252,7 @@
 .lay-security-door:focus-visible .lay-security-label, .lay-security-alarm:hover .lay-security-label,
 .lay-security-alarm:focus-visible .lay-security-label { display:block; }
 .lay-security-alarm {
-  width:26px; height:26px; margin:-13px 0 0 -13px; z-index:4; background:transparent; border:0;
+  width:26px; height:26px; margin:0; z-index:4; background:transparent; border:0;
 }
 .lay-security-diamond {
   position:absolute; width:19px; height:19px; border-radius:4px; transform:rotate(45deg);
