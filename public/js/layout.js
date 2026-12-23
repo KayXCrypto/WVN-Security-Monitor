@@ -1265,18 +1265,23 @@
 
     return Promise.all([
       getJSON(API + '/' + id + '/markers'),
+      getJSON('/api/security-map/' + id + '/doors').catch(function () { securitySourceError = true; return { doors: [] }; }),
+      getJSON('/api/security-map/' + id + '/alarms').catch(function () { securitySourceError = true; return { zones: [] }; }),
       imgReady
     ]).then(function (r) {
       if (token !== loadToken)
         return;
 
       markers = r[0].markers;
+      securityDoors = r[1].doors || [];
+      securityZones = r[2].zones || [];
 
       el.note.textContent = '';
 
       drawAll();
       fit();
       applyNames();
+      renderSecurityLayers();
 
       el.pdf.disabled = false;
     }).catch(function (e) {
@@ -1321,16 +1326,22 @@
       plan = cur;
       fillPlanSelect();
 
-      return getJSON(API + '/' + cur.id + '/markers')
-        .then(function (r) {
-          markers = r.markers;
+      return Promise.all([
+        getJSON(API + '/' + cur.id + '/markers'),
+        getJSON('/api/security-map/' + cur.id + '/doors').catch(function () { securitySourceError = true; return { doors: [] }; }),
+        getJSON('/api/security-map/' + cur.id + '/alarms').catch(function () { securitySourceError = true; return { zones: [] }; })
+      ]).then(function (r) {
+        markers = r[0].markers;
+        securityDoors = r[1].doors || [];
+        securityZones = r[2].zones || [];
 
-          drawAll();
-          applyNames();
+        drawAll();
+        applyNames();
+        renderSecurityLayers();
 
-          if (selId && byId[selId])
-            showCard(byId[selId]);
-        });
+        if (selId && byId[selId])
+          showCard(byId[selId]);
+      });
     }).catch(function (e) {
       if (first)
         el.note.textContent = T().loadFail + ': ' + e.message;
@@ -1604,10 +1615,17 @@
     });
 
     clearInterval(timer);
+    clearInterval(securityTimer);
+    document.removeEventListener('pointerdown', unlockAlarmAudio);
+    document.removeEventListener('keydown', unlockAlarmAudio);
+    document.addEventListener('pointerdown', unlockAlarmAudio, { passive: true });
+    document.addEventListener('keydown', unlockAlarmAudio, { passive: true });
 
     timer = setInterval(function () {
       reload(false);
     }, REFRESH_MS);
+    securityTimer = setInterval(pollSecurityState, 2500);
+    pollSecurityState();
   }
 
   function close() {
@@ -1616,7 +1634,12 @@
     el.overlay.classList.remove('active');
 
     clearInterval(timer);
+    clearInterval(securityTimer);
     timer = null;
+    securityTimer = null;
+    stopAlarmSiren();
+    document.removeEventListener('pointerdown', unlockAlarmAudio);
+    document.removeEventListener('keydown', unlockAlarmAudio);
 
     el.img.removeAttribute('src');
   }
