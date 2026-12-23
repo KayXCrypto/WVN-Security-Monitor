@@ -381,6 +381,7 @@
 
     el.vp.addEventListener('pointerdown', function (e) {
       if (e.button !== 0) return;
+      if (e.target.closest && e.target.closest('.lay-security-door, .lay-security-alarm, .lay-alarm-hud')) return;
 
       drag = {
         x: e.clientX,
@@ -412,6 +413,12 @@
     });
 
     el.vp.addEventListener('pointerup', function (e) {
+      if (e.target.closest && e.target.closest('.lay-security-door, .lay-security-alarm, .lay-alarm-hud')) {
+        drag = null;
+        moved = false;
+        el.vp.classList.remove('drag');
+        return;
+      }
       var wasMoved = moved;
       drag = null;
       el.vp.classList.remove('drag');
