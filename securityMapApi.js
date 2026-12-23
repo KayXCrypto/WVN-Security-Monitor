@@ -9,8 +9,21 @@ const routerFor = (pool, logger = console) => {
     if (!pool) return res.status(503).json({ ok: false, error: 'Security Map datasource is not configured' });
     try { await fn(req, res); }
     catch (e) {
-      logger.error?.('[security-map] ' + e.message);
-      res.status(503).json({ ok: false, error: 'Security Map datasource unavailable' });
+      // Keep the error handler safe even if a driver rejects without an Error object
+      // or the injected application logger is incomplete.
+      const detail = e && (e.stack || e.message)
+        ? String(e.stack || e.message)
+        : String(e);
+      try {
+        if (typeof logger?.error === 'function') logger.error('[security-map] ' + detail);
+        else console.error('[security-map] ' + detail);
+      } catch (logError) {
+        console.error('[security-map] logging failed:', logError?.message || logError);
+        console.error('[security-map] original error:', detail);
+      }
+      if (!res.headersSent) {
+        res.status(503).json({ ok: false, error: 'Security Map datasource unavailable' });
+      }
     }
   };
   const id = (v) => {
