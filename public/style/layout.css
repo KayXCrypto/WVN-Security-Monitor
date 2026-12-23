@@ -214,9 +214,9 @@
 }
 /* Magnetic-door markers displayed in the Camera Layout stage */
 .lay-door-pin {
-  position:absolute; z-index:8; width:38px; height:38px; margin:-19px 0 0 -19px;
-  padding:0; border:2px solid #16834a; border-radius:50%; background:#fff;
-  color:#17212b; box-shadow:0 1px 6px rgba(0,0,0,.4); cursor:pointer;
+  position:absolute; z-index:8; width:30px; height:30px; margin:-15px 0 0 -15px;
+  padding:0; border:2px solid #fff; border-radius:50%; background:#1478b8;
+  color:#fff; box-shadow:0 1px 6px rgba(0,0,0,.42); cursor:pointer;
   display:flex; align-items:center; justify-content:center;
   transform:scale(var(--inv,1)); transform-origin:center;
 }
@@ -228,10 +228,10 @@
   stroke-linecap:round; stroke-linejoin:round;
 }
 .lay-door-pin .lay-door-svg rect { stroke-width:3.4; }
-.lay-door-pin:hover { background:#f1f5f9; box-shadow:0 0 0 3px rgba(11,114,133,.22),0 2px 8px rgba(0,0,0,.4); }
-.lay-door-pin.door-offline { border-color:#d93025; color:#17212b; outline:2px solid rgba(217,48,37,.3); }
-.lay-door-pin.door-normal { border-color:#16834a; }
-.lay-door-pin.door-unknown { border-color:#64748b; }
+.lay-door-pin:hover { background:#0b5f96; box-shadow:0 0 0 3px rgba(11,114,133,.22),0 2px 8px rgba(0,0,0,.4); }
+.lay-door-pin.door-offline { background:#d93025; border-color:#fff; color:#fff; outline:2px solid rgba(217,48,37,.3); }
+.lay-door-pin.door-normal { background:#16834a; border-color:#fff; color:#fff; }
+.lay-door-pin.door-unknown { background:#64748b; border-color:#fff; color:#fff; }
 .lay-door-pin:active { cursor:grabbing; }
 .lay-viewport.lay-door-mode { cursor:crosshair; }
 .lay-card .lay-btn { margin:8px 6px 0 0; }
