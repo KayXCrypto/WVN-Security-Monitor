@@ -37,7 +37,7 @@ All endpoints are SELECT-only. No migration, upload, marker CRUD, SMB credential
 
 ## Map identity
 
-The existing Node Camera Layout reads floor-plan IDs from `itsec_camera_map`; the new Security Map data references `camera_map.id`. The IDs must represent the same floor plans. Before rollout, compare the IDs/names/buildings in both databases. If the ID sets differ, add an explicit mapping by stable floor-plan identity before enabling the layer; do not display markers against a guessed floor.
+The existing Node Camera Layout reads floor-plan IDs from `itsec_camera_map`; the new Security Map data references `camera_map.id`. The adapter verifies the requested plan ID against its name/building in the source database. If the ID differs, it resolves by exact floor-plan name + building; ambiguous or missing matches are rejected rather than drawing pins on a guessed floor.
 
 ## Display behavior
 
