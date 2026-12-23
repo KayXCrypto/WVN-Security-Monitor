@@ -990,28 +990,55 @@
     tr.appendChild(mk('td', null, value == null || value === '' ? '—' : String(value)));
     table.appendChild(tr);
   }
+  function cameraThumbUrl(nvrIp, channelId) {
+    return '/cameras/thumb/' + encodeURIComponent(nvrIp) + '/' + encodeURIComponent(channelId);
+  }
+  function parseMarkerChannels(raw) {
+    var out = [], re = /([0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+)\\s+CH(\\d+)/gi, m;
+    while ((m = re.exec(String(raw || ''))) !== null) out.push({ nvr_ip:m[1], channel_id:Number(m[2]) });
+    return out;
+  }
   function securityNearbyCameras(entity) {
-    var x = Number(entity.x), y = Number(entity.y);
-    return markers.filter(function (m) { return !m.planned && isFinite(Number(m.x)) && isFinite(Number(m.y)); })
-      .map(function (m) {
-        var dx = Number(m.x) - x, dy = Number(m.y) - y;
-        return { marker:m, distance:Math.sqrt(dx*dx + dy*dy) };
-      }).sort(function(a,b){ return a.distance-b.distance; }).slice(0,5);
+    var x = Number(entity.x), y = Number(entity.y), linked = {};
+    (entity.cameras || []).forEach(function(c){ linked[String(c.nvr_ip)+':'+String(c.channel_id)] = true; });
+    return markers.filter(function(m){ return !m.planned && isFinite(Number(m.x)) && isFinite(Number(m.y)); })
+      .map(function(m){
+        var channels = parseMarkerChannels(m.channels);
+        if (!channels.length) return null;
+        var channel = channels[0], key = String(channel.nvr_ip)+':'+String(channel.channel_id);
+        if (linked[key]) return null;
+        var dx=Number(m.x)-x, dy=Number(m.y)-y;
+        return { marker:m, channel:channel, distance:Math.sqrt(dx*dx+dy*dy) };
+      }).filter(Boolean).sort(function(a,b){return a.distance-b.distance;}).slice(0,5);
+  }
+  function cameraCardHtml(camera, marker) {
+    var nvr = camera.nvr_ip, ch = camera.channel_id;
+    var name = camera.camera_name || (nvr + ' CH' + ch);
+    var src = cameraThumbUrl(nvr, ch);
+    return '<div class="lay-sec-camera">' +
+      '<button type="button" class="lay-sec-camera-thumb" data-preview-src="' + secEsc(src) + '" data-preview-title="' + secEsc(name) + '" aria-label="Preview ' + secEsc(name) + '">' +
+      '<img loading="lazy" src="' + secEsc(src) + '" alt="' + secEsc(name) + '" onerror="this.parentNode.classList.add(\'is-missing\');this.remove()">' +
+      '<i class="fas fa-video"></i></button>' +
+      '<div class="lay-sec-camera-info"><strong>' + secEsc(name) + '</strong><small>' + secEsc(nvr) + ' · CH' + secEsc(ch) + (camera.camera_ip ? ' · ' + secEsc(camera.camera_ip) : '') + '</small></div>' +
+      (marker ? '<button type="button" class="lay-sec-locate" data-marker-id="' + secEsc(marker.id) + '" title="Locate camera"><i class="fas fa-crosshairs"></i></button>' : '') +
+      '</div>';
   }
   function securityCameraPane(entity) {
-    var linked = Number(entity.camera_count || 0);
-    var html = '<div class="lay-sec-section-title">LINKED CAMERAS (' + linked + ')</div>';
-    if (!linked) html += '<div class="lay-sec-empty">No camera linked yet.</div>';
-    else html += '<div class="lay-sec-info"><i class="fas fa-video"></i> ' + linked + ' linked camera(s) are registered in Security Map. Camera details are not included in the current read-only API response.</div>';
-    html += '<button type="button" class="lay-sec-pick" disabled title="Camera linking is managed in the source Door application"><i class="fas fa-crosshairs"></i> Pick camera on map <span>Read-only</span></button>';
-    var near = securityNearbyCameras(entity);
-    html += '<div class="lay-sec-section-title">SUGGESTED NEARBY CAMERAS</div>';
-    if (!near.length) html += '<div class="lay-sec-empty">No camera markers available on this floor.</div>';
-    else html += near.map(function (item) {
-      var m=item.marker;
-      return '<div class="lay-sec-camera"><div class="lay-sec-camera-thumb"><i class="fas fa-video"></i></div>' +
-        '<div class="lay-sec-camera-info"><strong>' + secEsc(m.name || 'Camera') + '</strong><small>' + secEsc(m.ip || m.camera_ip || '—') + '</small></div>' +
-        '<button type="button" class="lay-sec-locate" data-marker-id="' + secEsc(m.id) + '" title="Locate camera"><i class="fas fa-crosshairs"></i></button></div>';
+    var cams = Array.isArray(entity.cameras) ? entity.cameras : [];
+    var html = '<div class="lay-sec-section-title">LINKED CAMERAS (' + cams.length + ')</div>';
+    if (!cams.length) html += '<div class="lay-sec-empty">No camera linked yet.</div>';
+    else html += cams.map(function(c){
+      var m=markers.find(function(x){
+        return parseMarkerChannels(x.channels).some(function(ch){return ch.nvr_ip===c.nvr_ip && Number(ch.channel_id)===Number(c.channel_id);});
+      });
+      return cameraCardHtml(c,m);
+    }).join('');
+    html += '<div class="lay-sec-section-title lay-sec-suggest-title">SUGGESTED NEARBY CAMERAS</div>';
+    var near=securityNearbyCameras(entity);
+    if (!near.length) html += '<div class="lay-sec-empty">No nearby camera channels found on this floor.</div>';
+    else html += near.map(function(item){
+      var c={nvr_ip:item.channel.nvr_ip,channel_id:item.channel.channel_id,camera_name:item.marker.name,camera_ip:item.marker.ip};
+      return cameraCardHtml(c,item.marker);
     }).join('');
     return html;
   }
@@ -1082,6 +1109,12 @@
       b.onclick = function() {
         var m=markers.find(function(x){ return String(x.id)===String(b.dataset.markerId); });
         if(m) { closeSecurityCard(); focusMarker(m); }
+      };
+    });
+    el.card.querySelectorAll('.lay-sec-camera-thumb[data-preview-src]').forEach(function(b) {
+      b.onclick = function() {
+        var w = window.open(b.dataset.previewSrc, '_blank', 'noopener');
+        if (!w) { b.classList.add('preview-blocked'); }
       };
     });
     if (zone && zone.id != null) {
