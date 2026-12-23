@@ -6,7 +6,7 @@
     <title>WVN Security Equipment Status Monitoring Dashboard</title>
     <link rel="icon" type="image/png" href="./images/logo.png">
     <link rel="stylesheet" href="./style/index.css?v=9">
-    <link rel="stylesheet" href="./style/layout.css?v=7">
+    <link rel="stylesheet" href="./style/layout.css?v=8">
     <link rel="stylesheet" href="./style/process.css?v=2">
 
 </head>
@@ -58,8 +58,8 @@
         </div>
 
         <div class="grid-top">
-            <!-- Card camera: Offline | B? che | Xoay l?ch | –en | Tr?ng | Ngo?i l? | BÏnh thu?ng.
-                 5 Ù l?i d?u m? c˘ng popup camera, n˙t l?c tuong ?ng du?c ch?n s?n -->
+            <!-- Card camera: Offline | B? che | Xoay l?ch | √êen | Tr?ng | Ngo?i l? | B√¨nh thu?ng.
+                 5 √¥ l?i d?u m? c√πng popup camera, n√∫t l?c tuong ?ng du?c ch?n s?n -->
             <div class="card card-camera">
                 <div class="card-title" id="camera-title-text">Offline Camera Count</div>
                 <div class="circles-row">
@@ -368,13 +368,13 @@
 
     <script src="./languages.js?v=9"></script>
     <script src="./js/mqtt.min.js"></script>
-    <script src="./js/layout.js?v=8"></script>
+    <script src="./js/layout.js?v=10"></script>
     <script>window.PROCESS_FLASK_URL = 'https://wvnitsec.wistron.com/camera_offline/?status=Not%20Start';</script>
     <script>window.MONITOR_FLASK_URL = 'https://10.69.22.130/camera_map';</script>
     <script src="./js/process.js?v=2"></script>
     <script src="./js/quick_link.js?v=1"></script>
     <script>
-        // --- BI?N TO¿N C?C ---
+        // --- BI?N TO√ÄN C?C ---
         let CURRENT_DETAIL_DATA = null;
         let CURRENT_TYPE = "";
         let PREVIOUS_TYPE = "";
@@ -385,7 +385,7 @@
         const CAMERA_FILTERS = ['offline', 'covered', 'rotated', 'black', 'white', 'picture_error'];
         let CAMERA_COUNTS = { offline: null, covered: null, rotated: null, black: null, white: null, picture_error: null, exception: null };
 
-        // Lo?i detail g?i lÍn server theo n˙t dang ch?n (m?i lo?i l‡ 1 SQL trong config.json)
+        // Lo?i detail g?i l√™n server theo n√∫t dang ch?n (m?i lo?i l√† 1 SQL trong config.json)
         function cameraDetailType() {
             return CAMERA_FILTERS.includes(CAMERA_FILTER) ? 'camera_' + CAMERA_FILTER : 'camera';
         }
@@ -409,7 +409,7 @@
             return `${base} - ${dict.abnormal_detail}`;
         }
 
-        // T?ng t?t c? lo?i l?i camera (hi?n th? khi khÙng l?c)
+        // T?ng t?t c? lo?i l?i camera (hi?n th? khi kh√¥ng l?c)
         function cameraTotal() {
             return CAMERA_FILTERS.reduce((s, k) => s + (CAMERA_COUNTS[k] ?? 0), 0);
         }
@@ -436,7 +436,7 @@
             });
         }
 
-        // B?m l?n n?a v‡o n˙t dang ch?n thÏ b? l?c, quay l?i hi?n th? t?t c?
+        // B?m l?n n?a v√†o n√∫t dang ch?n th√¨ b? l?c, quay l?i hi?n th? t?t c?
         let CAMERA_REQ_SEQ = 0;
         async function setCameraFilter(status) {
             CAMERA_FILTER = (CAMERA_FILTER === status) ? null : status;
@@ -452,7 +452,7 @@
             } catch (e) { console.error(e); }
         }
 
-        // --- QU?N L› NG‘N NG? ---
+        // --- QU?N L√ù NG√îN NG? ---
         function setLanguage(lang) {
             CURRENT_LANG = lang;
             localStorage.setItem('lang', lang);
@@ -483,7 +483,7 @@
                 }
             });
 
-            // Card camera: nh„n riÍng
+            // Card camera: nh√£n ri√™ng
             const offLabel = document.getElementById('camera-offline-label');
             if (offLabel) offLabel.textContent = `${dict.offline_count || dict.camera_filter_offline}(${dict.unit_tai})`;
             const covLabel = document.getElementById('camera-covered-label');
@@ -533,7 +533,7 @@
                 if (btn) openEditModal(EDIT_ROW_INDEX, btn);
             }
 
-            // Login modal theo ngÙn ng?
+            // Login modal theo ng√¥n ng?
             document.getElementById('login-modal-title').textContent = dict.login_title || '\uD83D\uDD12 Login';
             document.getElementById('login-label-username').textContent = dict.login_username || 'Username';
             document.getElementById('login-label-password').textContent = dict.login_password || 'Password';
@@ -623,7 +623,7 @@
                         exceptionEl.classList.toggle('is-zero', !(CAMERA_COUNTS.exception > 0));
                     }
 
-                    // 3 Ù ph?: m‡n hÏnh den / m‡n hÏnh tr?ng / b? xoay l?ch
+                    // 3 √¥ ph?: m√†n h√¨nh den / m√†n h√¨nh tr?ng / b? xoay l?ch
                     ['black', 'white', 'rotated', 'picture_error'].forEach(k => {
                         const el = document.getElementById('camera-' + k);
                         if (!el) return;
@@ -776,7 +776,7 @@
 
             document.getElementById('overlay').classList.add('active');
 
-            // 'camera_exception' -> backend d˘ng key 'cameraexception'
+            // 'camera_exception' -> backend d√πng key 'cameraexception'
             const requestType =
                 (type === 'camera_exception') ? 'cameraexception'
                     : (type === 'camera') ? cameraDetailType()
@@ -810,7 +810,7 @@
         function openCameraMap() { LayoutViewer.open({ lang: CURRENT_LANG }); }
         function closeCameraMap() { LayoutViewer.close(); }
 
-        // L?y IP camera c?a 1 dÚng. Uu tiÍn Ù cÛ d?ng IPv4 kh·c NVR IP (row[1]), n?u khÙng cÛ thÏ d˘ng row[4]
+        // L?y IP camera c?a 1 d√≤ng. Uu ti√™n √¥ c√≥ d?ng IPv4 kh√°c NVR IP (row[1]), n?u kh√¥ng c√≥ th√¨ d√πng row[4]
         function getRowCameraIp(row) {
             const ipRe = /^\d{1,3}(\.\d{1,3}){3}$/;
             const nvrIp = String(row[1] ?? '').trim();
@@ -820,7 +820,7 @@
             return cands.length ? cands[cands.length - 1] : (row[4] ?? '');
         }
 
-        // M? layout v‡ nh?y t?i d˙ng camera (IP -> NVR IP + kÍnh -> tÍn camera)
+        // M? layout v√† nh?y t?i d√∫ng camera (IP -> NVR IP + k√™nh -> t√™n camera)
         function openCameraMapAt(btn) {
             const d = btn.dataset;
             if (!d.ip && !d.name) return;
@@ -875,12 +875,12 @@
             }
             const cols = isSub ? dict.cols_map_sub[colKey] : (dict.cols_map[type] || dict.cols_map[colKey]);
 
-            // --- TÌnh s? lu?ng hi?n th? ---
+            // --- T√≠nh s? lu?ng hi?n th? ---
             let total = 0;
             if (type === "visitor") {
                 total = rows.length;
             } else if (type === 'camera' && !isSub) {
-                // LuÙn l‡ t?ng c? 5 lo?i, khÙng ph? thu?c n˙t l?c dang ch?n
+                // Lu√¥n l√† t?ng c? 5 lo?i, kh√¥ng ph? thu?c n√∫t l?c dang ch?n
                 const allNull = CAMERA_FILTERS.every(k => CAMERA_COUNTS[k] === null);
                 total = allNull ? rows.length : cameraTotal();
             } else if (type === 'camera_exception') {
@@ -891,7 +891,7 @@
                 total = rows.length;
             }
 
-            // --- –on v?: Ngu?i hay Thi?t b? ---
+            // --- √êon v?: Ngu?i hay Thi?t b? ---
             let isPeople = false;
             if (isSub) {
                 isPeople = type.includes('hrface') || type.includes('hrdoor') || type.includes('hr_');
@@ -901,7 +901,7 @@
             countVal.textContent = `${total} ${isPeople ? dict.unit_ren : dict.unit_tai}`;
 
             // --- D?ng b?ng ---
-            // Camera: c?t ?? (xem v? trÌ trÍn layout) + c?t ?? (s?a ghi ch˙ / l˝ do)
+            // Camera: c?t ?? (xem v? tr√≠ tr√™n layout) + c?t ?? (s?a ghi ch√∫ / l√Ω do)
             const showEdit = !isSub && (type === 'camera' || type === 'camera_exception');
             const showMap = !isSub && type === 'camera';
             const displayCols = [
@@ -920,7 +920,7 @@
                 let hint = '';
                 if (type === 'camera' && !isSub && CAMERA_FILTER && (CAMERA_COUNTS[CAMERA_FILTER] || 0) > 0) {
                     hint = `<div style="color:#faad14;font-size:12px;margin-top:6px">? detail.camera_${CAMERA_FILTER} ?</div>`;
-                    console.warn(`[WVN] request detail 'camera_${CAMERA_FILTER}' tr? 0 dÚng nhung dashboard b·o ${CAMERA_COUNTS[CAMERA_FILTER]}: ki?m tra config.json trÍn backend`);
+                    console.warn(`[WVN] request detail 'camera_${CAMERA_FILTER}' tr? 0 d√≤ng nhung dashboard b√°o ${CAMERA_COUNTS[CAMERA_FILTER]}: ki?m tra config.json tr√™n backend`);
                 }
                 html += `<tr><td colspan="${displayCols.length || 1}" style="text-align:center;">${dict.no_data}${hint}</td></tr>`;
             } else {
@@ -1129,7 +1129,7 @@
 
                 if (response.ok && data.success) {
                     IS_LOGGED_IN = true;
-                    AUTH_TOKEN = '';
+                    AUTH_TOKEN = data.token || '';
 
                     document.getElementById('login-overlay').classList.remove('active');
 
@@ -1261,11 +1261,11 @@
                 return !!el && el.classList.contains('active');
             };
 
-            // Layout camera v‡ popup x? l˝ camera offline d„ cÛ phÌm ESC riÍng -> d? ch˙ng t? dÛng,
-            // tr·nh dÛng luÙn c? popup chi ti?t bÍn du?i
+            // Layout camera v√† popup x? l√Ω camera offline d√£ c√≥ ph√≠m ESC ri√™ng -> d? ch√∫ng t? d√≥ng,
+            // tr√°nh d√≥ng lu√¥n c? popup chi ti?t b√™n du?i
             if (isOpen('lay-overlay') || isOpen('pr-overlay')) return;
 
-            if (isOpen('edit-overlay')) { closeEditModal(); return; }    // form s?a ghi ch˙
+            if (isOpen('edit-overlay')) { closeEditModal(); return; }    // form s?a ghi ch√∫
             if (isOpen('login-overlay')) { closeLoginModal(); return; }  // h?p dang nh?p
             if (isOpen('overlay')) closeModal();                         // popup chi ti?t (k? c? danh b? IT)
         }, true);

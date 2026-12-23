@@ -7,6 +7,8 @@ import { fileURLToPath } from 'url';
 import fs from 'fs';
 import mqtt from 'mqtt';
 import layoutRouter from './layoutApi.js';
+import doorLayoutRouter from './doorLayoutApi.js';
+import { signToken } from './authToken.js';
 import ldap from 'ldapjs';
 
 process.env.TZ = 'Asia/Ho_Chi_Minh';
@@ -43,35 +45,35 @@ const TOPIC = config.mqtt?.baseTopic || 'wvn/security';      // ph?i kh?p v?i in
 const MQTT_URL = process.env.MQTT_URL || config.mqtt?.url || 'mqtt://localhost:1883';
 const SYNC_INTERVAL_MS = 30 * 1000;
 
-// C·c th? trÍn dashboard l?y tr?c ti?p t? config.queries.dashboard (thÍm th? m?i ch? c?n s?a config).
-// M?i th? cÛ th? cÛ nhi?u c‚u SQL, m?i c‚u tr? v? c?t "count":
+// C√°c th? tr√™n dashboard l?y tr?c ti?p t? config.queries.dashboard (th√™m th? m?i ch? c?n s?a config).
+// M?i th? c√≥ th? c√≥ nhi?u c√¢u SQL, m?i c√¢u tr? v? c?t "count":
 //   camera: abnormal (offline), normal, covered (b? che), rotated, black, white, exception ...
 const DASHBOARD_KEYS = Object.keys(Q.dashboard || {});
 
 // ---------------------------------------------------------------------------
-// C‚u UPDATE ghi ch˙ camera.
-//   - Ghi dË du?c b?ng config.queries.update.exception / .camera_abnormal
-//   - N?u config khÙng cÛ thÏ d˘ng c‚u m?c d?nh bÍn du?i (gi?ng b?n server cu)
-//   Tham s? luÙn theo th? t?: $1 = remark, $2 = th?i di?m c?p nh?t, $3 = nvr_ip, $4 = nvr_cameraid
+// C√¢u UPDATE ghi ch√∫ camera.
+//   - Ghi d√® du?c b?ng config.queries.update.exception / .camera_abnormal
+//   - N?u config kh√¥ng c√≥ th√¨ d√πng c√¢u m?c d?nh b√™n du?i (gi?ng b?n server cu)
+//   Tham s? lu√¥n theo th? t?: $1 = remark, $2 = th?i di?m c?p nh?t, $3 = nvr_ip, $4 = nvr_cameraid
 // ---------------------------------------------------------------------------
 const CAMERA_TABLE = 'itsec_camera_offline';
 
 const DEFAULT_EXCEPTION_SQL =
     `UPDATE ${CAMERA_TABLE} SET excludecamera = $1, excludeupdatedate = $2 WHERE nvr_ip = $3 AND nvr_cameraid = $4`;
 
-// Camera b?t thu?ng: excludecreatedate ch? ghi l?n d?u (khi chua cÛ), c·c l?n sau ch? s?a remark
+// Camera b?t thu?ng: excludecreatedate ch? ghi l?n d?u (khi chua c√≥), c√°c l?n sau ch? s?a remark
 //
-// Tr?ng th·i (c?t status): '0' = offline, '1' = bÏnh thu?ng, c·c gi· tr? kh·c = b? che / b? xoay / m‡n hÏnh den / m‡n hÏnh tr?ng.
-// Khi ngu?i d˘ng ghi nguyÍn nh‚n (remark khÙng r?ng) cho camera ? c·c tr?ng th·i KH‘NG ph?i offline
-// (b? che, b? xoay, m‡n hÏnh den, m‡n hÏnh tr?ng) thÏ chuy?n status sang '1'. Camera offline gi? nguyÍn.
+// Tr?ng th√°i (c?t status): '0' = offline, '1' = b√¨nh thu?ng, c√°c gi√° tr? kh√°c = b? che / b? xoay / m√†n h√¨nh den / m√†n h√¨nh tr?ng.
+// Khi ngu?i d√πng ghi nguy√™n nh√¢n (remark kh√¥ng r?ng) cho camera ? c√°c tr?ng th√°i KH√îNG ph?i offline
+// (b? che, b? xoay, m√†n h√¨nh den, m√†n h√¨nh tr?ng) th√¨ chuy?n status sang '1'. Camera offline gi? nguy√™n.
 const STATUS_OFFLINE = '0';
 const STATUS_RESOLVED = '1';
 
 
-// D?ng c‚u UPDATE cho camera b?t thu?ng.
-//   first   : true = chua cÛ excludecreatedate -> ghi luÙn excludecreatedate
-//   resolve : true = chuy?n status sang '1' (ch? v?i camera khÙng ph?i offline)
-//   byIp    : true = tÏm theo c?t ipaddress (d? phÚng khi nvr_ip + nvr_cameraid khÙng kh?p)
+// D?ng c√¢u UPDATE cho camera b?t thu?ng.
+//   first   : true = chua c√≥ excludecreatedate -> ghi lu√¥n excludecreatedate
+//   resolve : true = chuy?n status sang '1' (ch? v?i camera kh√¥ng ph?i offline)
+//   byIp    : true = t√¨m theo c?t ipaddress (d? ph√≤ng khi nvr_ip + nvr_cameraid kh√¥ng kh?p)
 function cameraUpdate(first, resolve, byIp, v) {
     const sets = ['excludecamera = $1'];
     const params = [v.remark];
@@ -90,27 +92,27 @@ function cameraUpdate(first, resolve, byIp, v) {
 }
 
 // ---------------------------------------------------------------------------
-// B?ng b?n ghi camera offline + ti?n d? x? l˝ (c˘ng b?ng v?i app Flask camera_offline_record)
-// process_status: 'Not Start' | 'Ongoing' | 'Close'  (ch? d?m / hi?n th? c·c gi· tr? n‡y)
+// B?ng b?n ghi camera offline + ti?n d? x? l√Ω (c√πng b?ng v?i app Flask camera_offline_record)
+// process_status: 'Not Start' | 'Ongoing' | 'Close'  (ch? d?m / hi?n th? c√°c gi√° tr? n√†y)
 // ---------------------------------------------------------------------------
 const PROCESS_TABLE = 'itsec_camera_offline_record';
 const PROCESS_KEY_BY_STATUS = { 'Not Start': 'not_start', 'Ongoing': 'ongoing', 'Close': 'close' };
 const PROCESS_STATUS_LIST = "('Not Start', 'Ongoing', 'Close')";
 
-// Ki?m tra config l˙c kh?i d?ng d? ph·t hi?n thi?u SQL s?m
+// Ki?m tra config l√∫c kh?i d?ng d? ph√°t hi?n thi?u SQL s?m
 (function validateConfig() {
     if (!config.db) logger.warn('config.db is missing');
     if (!DASHBOARD_KEYS.length) logger.warn('config.queries.dashboard is empty');
 
     const cam = Q.dashboard?.camera || {};
     ['abnormal', 'normal', 'covered'].forEach(k => {
-        if (!cam[k]) logger.warn(`dashboard.camera.${k} is missing (s? trÍn vÚng trÚn camera s? khÙng cÛ)`);
+        if (!cam[k]) logger.warn(`dashboard.camera.${k} is missing (s? tr√™n v√≤ng tr√≤n camera s? kh√¥ng c√≥)`);
     });
     ['camera', 'camera_offline', 'camera_covered'].forEach(k => {
-        if (!Q.detail?.[k]) logger.warn(`detail.${k} is missing (n˙t l?c camera s? tr? b?ng tr?ng)`);
+        if (!Q.detail?.[k]) logger.warn(`detail.${k} is missing (n√∫t l?c camera s? tr? b?ng tr?ng)`);
     });
-    if (!Q.update?.exception) logger.info('queries.update.exception not set -> d˘ng c‚u UPDATE m?c d?nh');
-    if (Q.update?.camera_abnormal) logger.warn('queries.update.camera_abnormal trong config.json b? B? QUA (server d˘ng logic cÛ d?i status). CÛ th? xÛa m?c n‡y.');
+    if (!Q.update?.exception) logger.info('queries.update.exception not set -> d√πng c√¢u UPDATE m?c d?nh');
+    if (Q.update?.camera_abnormal) logger.warn('queries.update.camera_abnormal trong config.json b? B? QUA (server d√πng logic c√≥ d?i status). C√≥ th? x√≥a m?c n√†y.');
 })();
 
 // ===========================================================================
@@ -148,9 +150,11 @@ app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/api/layout', layoutRouter(pool, logger, Q.getTimes?.camera));
+// Door layer shares Camera Layout plans; writes require a signed LDAP token.
+app.use('/api/doorlayout', doorLayoutRouter(pool, logger, { statusSql: Q.door_status }));
 app.get('/health', (req, res) => res.json({ ok: true, mqtt: mqttClient.connected, time: nowString() }));
 
-// --- H? tr? so s·nh m?t kh?u (hi?n chua d˘ng vÏ dang nh?p qua LDAP) ---
+// --- H? tr? so s√°nh m?t kh?u (hi?n chua d√πng v√¨ dang nh?p qua LDAP) ---
 function safeEqual(a, b) {
     const ha = crypto.createHash('sha256').update(String(a)).digest();
     const hb = crypto.createHash('sha256').update(String(b)).digest();
@@ -158,7 +162,7 @@ function safeEqual(a, b) {
 }
 
 // ===========================================================================
-// 5. –?Y D? LI?U –?NH K? L N MQTT
+// 5. √ê?Y D? LI?U √ê?NH K? L√äN MQTT
 // ===========================================================================
 const pad = n => String(n).padStart(2, '0');
 function nowString() {
@@ -167,8 +171,8 @@ function nowString() {
         `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
-// GÛi g?i di: { camera: { abnormal, normal, covered, ... }, nvr: { abnormal, normal }, ..., updateTime }
-// S? lu?ng b?n ghi theo tr?ng th·i x? l˝: { not_start, ongoing, close }
+// G√≥i g?i di: { camera: { abnormal, normal, covered, ... }, nvr: { abnormal, normal }, ..., updateTime }
+// S? lu?ng b?n ghi theo tr?ng th√°i x? l√Ω: { not_start, ongoing, close }
 async function getProcessCounts() {
     const r = await pool.query(
         `SELECT process_status, COUNT(*) AS total
@@ -186,7 +190,7 @@ async function getProcessCounts() {
 
 let syncingDashboard = false;
 async function syncDashboardData() {
-    if (syncingDashboard) return;        // tr·nh ch?y ch?ng n?u DB ch?m
+    if (syncingDashboard) return;        // tr√°nh ch?y ch?ng n?u DB ch?m
     syncingDashboard = true;
     try {
         const dashboardData = {};
@@ -230,7 +234,7 @@ async function syncContacts() {
 }
 
 // config.queries.getTimes = { camera: "select ... as updatedate ...", ... }
-// G?i { camera: "2026-11-16 09:00:00", ... } d? index.html g·n v‡o <key>-time-value
+// G?i { camera: "2026-11-16 09:00:00", ... } d? index.html g√°n v√†o <key>-time-value
 async function syncGettime() {
     const out = {};
     for (const [key, sql] of Object.entries(Q.getTimes || {})) {
@@ -265,14 +269,14 @@ mqttClient.on('reconnect', () => logger.warn('MQTT reconnecting...'));
 
 setInterval(syncAll, SYNC_INTERVAL_MS);
 
-// SQL ch? l?y t? config theo `type` (whitelist) -> client khÙng th? chËn SQL
+// SQL ch? l?y t? config theo `type` (whitelist) -> client kh√¥ng th? ch√®n SQL
 function resolveReadQuery(action, type, id) {
     switch (action) {
-        case 'detail':     // c?p 1: danh s·ch l?i. camera / camera_offline / camera_covered ... d?u tra ? d‚y
+        case 'detail':     // c?p 1: danh s√°ch l?i. camera / camera_offline / camera_covered ... d?u tra ? d√¢y
             return { sql: Q.detail?.[type], params: [] };
         case 'subdetail':  // c?p 2: chi ti?t t?ng ngu?i / thi?t b?
             return { sql: Q.sub_detail?.[type], params: [id] };
-        case 'all_detail': // n˙t View All
+        case 'all_detail': // n√∫t View All
             return { sql: Q.allQueries?.[type], params: [] };
         default:
             return { sql: null, params: [] };
@@ -280,10 +284,10 @@ function resolveReadQuery(action, type, id) {
 }
 
 // ---------------------------------------------------------------------------
-// Ghi ch˙ / l˝ do lo?i tr? camera
+// Ghi ch√∫ / l√Ω do lo?i tr? camera
 //   update_exception       : c?p nh?t excludecamera + excludeupdatedate
 //   update_camera_abnormal : c?p nh?t excludecamera; excludecreatedate ch? ghi l?n d?u;
-//                            camera b? che / xoay / den / tr?ng cÛ nguyÍn nh‚n -> status = '1'
+//                            camera b? che / xoay / den / tr?ng c√≥ nguy√™n nh√¢n -> status = '1'
 // ---------------------------------------------------------------------------
 async function handleUpdate(action, p) {
     const { nvr_ip, nvr_cameraid, ipaddress, remark } = p;
@@ -295,22 +299,22 @@ async function handleUpdate(action, p) {
     const camId = String(nvr_cameraid);
     const ip = ipaddress ? String(ipaddress) : '';
     const now = new Date();
-    logger.info(`${action} params: nvr_ip=${nvr_ip}, nvr_cameraid=${camId}, ip=${ip}, remark=${remarkVal === null ? '(empty)' : 'cÛ n?i dung'}`);
+    logger.info(`${action} params: nvr_ip=${nvr_ip}, nvr_cameraid=${camId}, ip=${ip}, remark=${remarkVal === null ? '(empty)' : 'c√≥ n?i dung'}`);
 
     if (action === 'update_exception') {
         const sql = Q.update?.exception || DEFAULT_EXCEPTION_SQL;
         const r = await pool.query(sql, [remarkVal, now, nvr_ip, camId]);
         if (!r.rowCount) {
-            return { success: false, error: `KhÙng tÏm th?y camera d? c?p nh?t (nvr_ip=${nvr_ip}, nvr_cameraid=${camId})` };
+            return { success: false, error: `Kh√¥ng t√¨m th?y camera d? c?p nh?t (nvr_ip=${nvr_ip}, nvr_cameraid=${camId})` };
         }
         return { success: true, rowCount: r.rowCount };
     }
 
     if (action === 'update_camera_abnormal') {
-        // Ch? chuy?n status sang '1' khi cÛ ghi nguyÍn nh‚n (xÛa ghi ch˙ thÏ khÙng d?i status)
+        // Ch? chuy?n status sang '1' khi c√≥ ghi nguy√™n nh√¢n (x√≥a ghi ch√∫ th√¨ kh√¥ng d?i status)
         const resolve = remarkVal !== null;
 
-        // Th? kh?p theo nvr_ip + nvr_cameraid tru?c, khÙng kh?p thÏ th? theo ipaddress
+        // Th? kh?p theo nvr_ip + nvr_cameraid tru?c, kh√¥ng kh?p th√¨ th? theo ipaddress
         for (const byIp of (ip ? [false, true] : [false])) {
             try {
                 const checkSql = byIp
@@ -318,7 +322,7 @@ async function handleUpdate(action, p) {
                     : `SELECT excludecreatedate FROM ${CAMERA_TABLE} WHERE nvr_ip = $1 AND nvr_cameraid = $2 LIMIT 1`;
                 const check = await pool.query(checkSql, byIp ? [ip] : [nvr_ip, camId]);
                 if (!check.rows.length) {
-                    logger.warn(`${CAMERA_TABLE}: khÙng cÛ dÚng kh?p (${byIp ? 'ip=' + ip : 'nvr_ip=' + nvr_ip + ', cam=' + camId})`);
+                    logger.warn(`${CAMERA_TABLE}: kh√¥ng c√≥ d√≤ng kh?p (${byIp ? 'ip=' + ip : 'nvr_ip=' + nvr_ip + ', cam=' + camId})`);
                     continue;
                 }
 
@@ -328,14 +332,14 @@ async function handleUpdate(action, p) {
                 logger.info(`UPDATE ${CAMERA_TABLE} (${byIp ? 'theo ip' : 'theo nvr+cam'}) rows=${r.rowCount} | resolve=${resolve}`);
                 if (r.rowCount) return { success: true, rowCount: r.rowCount };
             } catch (err) {
-                // VÌ d?: c?t status / ipaddress khÙng t?n t?i -> b·o l?i th?t ra giao di?n
+                // V√≠ d?: c?t status / ipaddress kh√¥ng t?n t?i -> b√°o l?i th?t ra giao di?n
                 if (!byIp) throw err;
                 logger.error('Update by ip failed', err.message);
             }
         }
         return {
             success: false,
-            error: `KhÙng tÏm th?y camera trong ${CAMERA_TABLE} (nvr_ip=${nvr_ip}, nvr_cameraid=${camId}, ip=${ip || '-'})`
+            error: `Kh√¥ng t√¨m th?y camera trong ${CAMERA_TABLE} (nvr_ip=${nvr_ip}, nvr_cameraid=${camId}, ip=${ip || '-'})`
         };
     }
 
@@ -347,7 +351,7 @@ mqttClient.on('message', async (topic, message) => {
     if (!topic.startsWith(prefix)) return;
     const action = topic.slice(prefix.length);
 
-    // Client yÍu c?u l‡m m?i th?i gian c?p nh?t (khÙng cÛ requestId)
+    // Client y√™u c?u l√†m m?i th?i gian c?p nh?t (kh√¥ng c√≥ requestId)
     if (action === 'gettime') {
         await syncGettime();
         return;
@@ -366,7 +370,7 @@ mqttClient.on('message', async (topic, message) => {
     const responseTopic = `${TOPIC}/response/${requestId}`;
 
     try {
-        // --- Ghi ch˙ camera ---
+        // --- Ghi ch√∫ camera ---
         if (action === 'update_camera_abnormal' || action === 'update_exception') {
             let result;
             try {
@@ -379,7 +383,7 @@ mqttClient.on('message', async (topic, message) => {
             mqttClient.publish(responseTopic, JSON.stringify({ requestId, ...result }));
             logger.info(`${action} ${payload.nvr_ip}/${payload.nvr_cameraid} -> ${result.success ? `OK (rows: ${result.rowCount})` : result.error}`);
 
-            // C?p nh?t ngay s? li?u dashboard + th?i gian d? ngu?i d˘ng th?y k?t qu? m?i
+            // C?p nh?t ngay s? li?u dashboard + th?i gian d? ngu?i d√πng th?y k?t qu? m?i
             if (result.success) {
                 await syncDashboardData();
                 await syncGettime();
@@ -387,7 +391,7 @@ mqttClient.on('message', async (topic, message) => {
             return;
         }
 
-        // --- –?c d? li?u chi ti?t ---
+        // --- √ê?c d? li?u chi ti?t ---
         const { sql, params } = resolveReadQuery(action, type, id);
         logger.info(`REQUEST => action=${action}, type=${type}`);
 
@@ -416,7 +420,7 @@ mqttClient.on('message', async (topic, message) => {
         logger.info(`Replied ${action} [${type}] - Rows: ${rows.length}`);
     } catch (err) {
         logger.error(`Error handling ${action} [${type}]`, err.message);
-        // LuÙn tr? l?i d? giao di?n khÙng b? treo
+        // Lu√¥n tr? l?i d? giao di?n kh√¥ng b? treo
         mqttClient.publish(responseTopic, JSON.stringify({ requestId, rows: [], success: false, error: err.message }));
     }
 });
@@ -452,7 +456,7 @@ app.post('/api/login', async (req, res) => {
 
         const user = userResult.rows[0];
 
-        // Bu?c 3: So s·nh username
+        // Bu?c 3: So s√°nh username
         if (user.empid.trim().toLowerCase() !== username.trim().toLowerCase()) {
             return res.status(403).json({ success: false, message: 'Account information does not match' });
         }
@@ -460,6 +464,7 @@ app.post('/api/login', async (req, res) => {
         return res.json({
             success: true,
             message: 'Login successful',
+            token: signToken({ empid: user.empid }),
             user: {
                 empid: user.empid,
                 username: user.username,
@@ -475,7 +480,7 @@ app.post('/api/login', async (req, res) => {
 });
 
 // =================================================
-// API s? lu?ng b?n ghi theo tr?ng th·i x? l˝ (l‡m m?i bi?u d? mini ngay sau khi s?a ? popup)
+// API s? lu?ng b?n ghi theo tr?ng th√°i x? l√Ω (l√†m m?i bi?u d? mini ngay sau khi s?a ? popup)
 // =================================================
 app.get('/api/process/counts', async (req, res) => {
     try {
@@ -493,7 +498,7 @@ const PORT = process.env.PORT || 3000;
 const server = app.listen(PORT, () => {
     console.log('\n' + '='.repeat(50));
     logger.success(`?? SERVER RUNNING ON http://localhost:${PORT}`);
-    logger.info(`M˙i gi? h? th?ng: ${process.env.TZ}`);
+    logger.info(`M√∫i gi? h? th?ng: ${process.env.TZ}`);
     console.log('='.repeat(50) + '\n');
 });
 server.on('error', err => { logger.error('HTTP server error', err.message); process.exit(1); });
