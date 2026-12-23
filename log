@@ -1,0 +1,197 @@
+Bạn cần sửa trực tiếp CSS trong repository `KayXCrypto/WVN-Security-Monitor`. Nguyên nhân là icon và nhãn Door/Alarm đang bị áp dụng tỷ lệ zoom không đúng, khiến chữ phóng to và che kín sơ đồ.
+
+Tôi hướng dẫn sửa theo phiên bản đã merge PR #11, không cần thay đổi API hoặc database.
+
+## **1. Cập nhật code mới nhất**
+
+Mở PowerShell tại thư mục dự án:
+
+```powershell
+git checkout main
+git pull origin main
+```
+
+Mở hai file:
+
+```plaintext
+public/
+ ├── js/
+ │    └── layout.js
+ └── style/
+      └── layout.css
+```
+
+## **2. Sửa CSS kích thước icon Door**
+
+Tìm selector:
+
+```css
+.lay-security-door {
+```
+
+Thay bằng:
+
+### **2.1. Thay CSS Door**
+
+Tìm đoạn `.lay-security-door` và thay bằng:
+
+```css
+.lay-security-door {
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    border: 2px solid #fff;
+    border-radius: 6px;
+    background: #6b4a2f;
+    box-shadow: 0 1px 5px rgba(0,0,0,.42);
+    font-size: 11px;
+    z-index: 3;
+}
+
+.lay-security-door.src-ocs {
+    background: #6d3fa0;
+}
+```
+
+### **2.2. Sửa CSS nhãn Door và Alarm**
+
+Đây là phần quan trọng nhất. Tìm `.lay-security-label` và thay bằng:
+
+```css
+.lay-security-label {
+    position: absolute;
+    top: 25px;
+    left: 50%;
+
+    /* Không scale lần thứ hai */
+    transform: translateX(-50%);
+    transform-origin: top center;
+
+    white-space: nowrap;
+    max-width: 130px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    padding: 0 5px;
+    border: 1px solid rgba(15,23,42,.12);
+    border-radius: 4px;
+
+    background: rgba(255,255,255,.94);
+    color: #1e293b;
+
+    font: 600 10px/15px Arial,sans-serif;
+    pointer-events: none;
+    display: none;
+}
+
+/* Chỉ hiển thị khi bật chế độ tên hoặc rê chuột */
+.lay-labels .lay-security-label,
+.lay-security-door:hover .lay-security-label,
+.lay-security-door:focus-visible .lay-security-label,
+.lay-security-alarm:hover .lay-security-label,
+.lay-security-alarm:focus-visible .lay-security-label {
+    display: block;
+}
+```
+
+**Lưu ý:** Không để lại dòng cũ:
+
+```css
+transform: translateX(-50%) scale(var(--inv,1));
+```
+
+### **2.3. Sửa CSS Alarm**
+
+Tìm `.lay-security-alarm`:
+
+```css
+.lay-security-alarm {
+    width: 26px;
+    height: 26px;
+    margin: 0;
+    z-index: 4;
+    background: transparent;
+    border: 0;
+}
+```
+
+Giữ nguyên hình kim cương, màu trạng thái và hiệu ứng cảnh báo.
+
+### **2.4. Kiểm tra CSS cuối file**
+
+Đặt đoạn này ở cuối `layout.css` để tránh các selector cũ ghi đè:
+
+```css
+/* Hide normal labels unless name mode is enabled */
+.lay-stage:not(.lay-labels) .lay-security-label {
+    display: none;
+}
+
+/* Always show active alarm labels */
+.lay-stage:not(.lay-labels) .lay-security-alarm.st-alarm .lay-security-label,
+.lay-stage:not(.lay-labels) .lay-security-door.is-alarming .lay-security-label {
+    display: block;
+}
+```
+
+## **3. Kiểm tra JavaScript**
+
+Trong `public/js/layout.js`, tìm hàm cập nhật zoom, có đoạn:
+
+```javascript
+el.stage.style.setProperty('--inv', 1 / view.s);
+```
+
+Giữ nguyên dòng này.
+
+Đồng thời kiểm tra phần tạo marker có:
+
+```javascript
+pin.style.left = (Number(d.x) * W) + 'px';
+pin.style.top = (Number(d.y) * H) + 'px';
+```
+
+Không thêm `scale()` vào inline style của nhãn.
+
+## **4. Kích thước sau khi sửa**
+
+## **Kích thước hiển thị đề xuất**
+
+**Door icon**
+
+24 × 24 px
+
+**Alarm icon**
+
+26 × 26 px
+
+**Tên Door**
+
+10 px
+
+**Tên Alarm**
+
+10–12 px
+
+Kích thước marker được giữ ổn định khi zoom. Tên Door chỉ hiện khi hover hoặc bật chế độ Tên; Alarm đang hoạt động vẫn hiện nhãn.
+
+## **5. Khởi động lại và kiểm tra**
+
+```powershell
+git pull origin main
+```
+
+Sau đó restart Node.js:
+
+```powershell
+# Nếu chạy bằng PM2
+pm2 restart all
+
+# Nếu chạy trực tiếp
+# Dừng tiến trình cũ rồi chạy lại
+npm start
+```
+
+Trên trình duyệt nhấn `Ctrl + Shift + R`.
+
+**Nếu sửa xong vẫn thấy chữ F1ZW2, F1ZV1 quá lớn:** hãy kiểm tra thêm chế độ hiển thị tên Camera (`lay-labels`) và CSS `.lay-label`. Đây có thể là nhãn Camera hoặc chữ được vẽ sẵn trên ảnh sơ đồ, không phải nhãn Door. Không nên tiếp tục thu nhỏ Door để xử lý nhầm phần đó.
