@@ -55,3 +55,8 @@ The existing Node Camera Layout reads floor-plan IDs from `itsec_camera_map`; th
 This Node module is a viewer only. It intentionally does not duplicate the source poller or write/acknowledge alarms. The source system owns live state, event parsing, fault recovery and evidence capture. The map viewer reads positions, state, low-battery indicators and recent event history.
 
 The first deployment validation should confirm that `otkanban` can connect from the Node host and can SELECT the tables listed in `door/db/grant_otkanban_readonly.sql`. The UI should then be checked on a floor with a linked door alarm, a standalone perimeter zone, a CHECK/FAULT trouble zone, a bypass zone and a low-battery panel.
+
+
+## Optional data-copy scripts
+
+The viewer does not execute `door/data/*.py`. If an operator runs those scripts manually, they must provide `DOOR_SOURCE_DB_*` and `DOOR_DEST_DB_*` variables through the credential vault. The scripts copy into the destination and include a delete-before-insert step; validate the destination and take a backup first. Credentials must never be committed to Git.
