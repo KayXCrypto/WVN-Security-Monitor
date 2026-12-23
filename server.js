@@ -150,7 +150,7 @@ app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/api/layout', layoutRouter(pool, logger, Q.getTimes?.camera));
-// Door layer shares the existing Camera Layout plans and requires an LDAP-issued token for writes.
+// Door layer shares Camera Layout plans; writes require a signed LDAP token.
 app.use('/api/doorlayout', doorLayoutRouter(pool, logger, { statusSql: Q.door_status }));
 app.get('/health', (req, res) => res.json({ ok: true, mqtt: mqttClient.connected, time: nowString() }));
 
