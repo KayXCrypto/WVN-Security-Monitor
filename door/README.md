@@ -52,7 +52,8 @@ Các bảng đã cấp quyền `SELECT`:
 | | `ip_alarm_events` | Lịch sử sự kiện Contact-ID và lịch sử lỗi/phục hồi cảm biến |
 
 Lưu ý bảo mật:
-- Không cấp quyền bảng mật khẩu (`infra_nvr_credentials`, `local_users`, `switch_credentials`), trong gói này cũng không chứa file `.env` hay bất kỳ mật khẩu nào.
+- Không cấp quyền bảng mật khẩu (`infra_nvr_credentials`, `local_users`, `switch_credentials`).
+- Các script đồng bộ tùy chọn trong `door/data/` lấy thông tin kết nối từ biến môi trường qua `door/data/db_config.py`; không đưa mật khẩu vào source code.
 - Nếu giao diện của team không hiển thị camera thuộc NVR nội bộ IT thì lọc thêm điều kiện `infra_nvr_targets.it_only = FALSE`.
 
 ## 3. Các API frontend đang gọi
@@ -71,3 +72,13 @@ Nếu chỉ làm màn hình giám sát (read-only), backend chỉ cần dựng c
 - `GET /camera_map/alarms/<zone_id>/evidence`: danh sách ảnh bằng chứng của 1 vùng
 - `GET /camera_map/evidence/<id>/image`: trả file JPEG từ `security_evidence.image`
 - `GET /cameras/thumb/<nvr_ip>/<channel_id>`: ảnh preview camera (tùy chọn)
+
+
+## 4. Chạy các script đồng bộ dữ liệu tùy chọn
+
+Các script trong `door/data/` không được dùng bởi Node.js read-only viewer. Nếu cần chạy chúng thủ công, cung cấp các biến môi trường từ Secret Vault:
+
+- `DOOR_SOURCE_DB_HOST/PORT/NAME/USER/PASSWORD`
+- `DOOR_DEST_DB_HOST/PORT/NAME/USER/PASSWORD`
+
+Không ghi các giá trị bí mật vào file Python hoặc Git. Các script copy dữ liệu có thao tác xóa dữ liệu đích trước khi chèn; chỉ chạy khi đã kiểm tra đúng database đích và có backup.
