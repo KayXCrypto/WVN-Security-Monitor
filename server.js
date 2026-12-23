@@ -7,8 +7,6 @@ import { fileURLToPath } from 'url';
 import fs from 'fs';
 import mqtt from 'mqtt';
 import layoutRouter from './layoutApi.js';
-import doorLayoutRouter from './doorLayoutApi.js';
-import { signToken } from './authToken.js';
 import ldap from 'ldapjs';
 
 process.env.TZ = 'Asia/Ho_Chi_Minh';
@@ -150,8 +148,6 @@ app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/api/layout', layoutRouter(pool, logger, Q.getTimes?.camera));
-// Door layer shares Camera Layout plans; writes require a signed LDAP token.
-app.use('/api/doorlayout', doorLayoutRouter(pool, logger, { statusSql: Q.door_status }));
 app.get('/health', (req, res) => res.json({ ok: true, mqtt: mqttClient.connected, time: nowString() }));
 
 // --- H? tr? so sánh m?t kh?u (hi?n chua dùng vì dang nh?p qua LDAP) ---
@@ -464,7 +460,6 @@ app.post('/api/login', async (req, res) => {
         return res.json({
             success: true,
             message: 'Login successful',
-            token: signToken({ empid: user.empid }),
             user: {
                 empid: user.empid,
                 username: user.username,
