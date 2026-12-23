@@ -259,7 +259,9 @@
   background:#ea580c; border:2px solid #fff; box-shadow:0 1px 5px rgba(0,0,0,.42);
   transition:background .14s;
 }
-.lay-security-alarm-icon { position:relative; z-index:1; color:#fff; font-size:9.5px; pointer-events:none; }
+.lay-security-alarm-icon { position:relative; z-index:1; display:flex; width:14px; height:14px; align-items:center; justify-content:center; color:#fff; font-size:9.5px; pointer-events:none; }
+.lay-security-alarm-icon svg { display:block; width:100%; height:100%; overflow:visible; }
+.lay-security-badge-bell { display:block; width:10px; height:10px; }
 .lay-security-alarm.st-trouble { z-index:6; }
 .lay-security-alarm.st-trouble .lay-security-diamond {
   background:#334155; border:2.5px solid #f59e0b;
