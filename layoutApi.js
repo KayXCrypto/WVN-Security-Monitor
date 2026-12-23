@@ -109,7 +109,7 @@ function markerSelect(t) {
         : '';
     return `
     SELECT k.id, k.map_id, k.camera_key, k.x, k.y, k.direction, k.fov, k.view_range,
-           (k.camera_key IS NULL) AS planned, COALESCE(k.label,'') AS label,
+           (COALESCE(cams.camera_key, byip.camera_key) IS NULL) AS planned, COALESCE(k.label,'') AS label,
            CASE WHEN COALESCE(cams.name, byip.name, '') !~* '${CUSTOMS_NAME}'
                      AND COALESCE(k.last_name, '') ~* '${CUSTOMS_NAME}'
                 THEN k.last_name
@@ -122,7 +122,7 @@ function markerSelect(t) {
            COALESCE(cams.serial, byip.serial, '') AS serial,
            COALESCE(cams.model, byip.model, '') AS model,
            COALESCE(cams.channels, byip.channels, '') AS channels,
-           CASE WHEN k.camera_key IS NULL THEN 'planned'
+           CASE WHEN COALESCE(cams.camera_key, byip.camera_key) IS NULL THEN 'planned'
                 ELSE COALESCE(cams.status, byip.status, 'missing') END AS status,
            COALESCE(cams.health, byip.health, '') AS health,
            COALESCE(cams.health_reason, byip.health_reason, '') AS health_reason,
@@ -131,7 +131,7 @@ function markerSelect(t) {
     FROM itsec_camera_map_marker k
     LEFT JOIN cams ON cams.camera_key = k.camera_key
     LEFT JOIN LATERAL (SELECT * FROM cams b
-                       WHERE k.camera_key IS NOT NULL AND cams.camera_key IS NULL
+                       WHERE cams.camera_key IS NULL AND COALESCE(k.last_ip, '') <> ''
                          AND b.ip = k.last_ip LIMIT 1) byip ON TRUE
     ${locJoin}`;
 }
