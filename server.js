@@ -7,6 +7,7 @@ import { fileURLToPath } from 'url';
 import fs from 'fs';
 import mqtt from 'mqtt';
 import layoutRouter from './layoutApi.js';
+import securityMapRouter from './securityMapApi.js';
 import ldap from 'ldapjs';
 
 process.env.TZ = 'Asia/Ho_Chi_Minh';
@@ -122,6 +123,25 @@ const pool = new Pool({
 });
 pool.on('error', err => logger.error('Unexpected PG pool error', err.message));
 
+// Separate read-only connection to Network Monitor Security Map.
+// Set SECURITY_MAP_DB_PASSWORD in the service environment; no credentials are stored in Git.
+const securityMapPool = process.env.SECURITY_MAP_DB_PASSWORD
+    ? new Pool({
+        host: process.env.SECURITY_MAP_DB_HOST || '10.69.22.130',
+        port: Number(process.env.SECURITY_MAP_DB_PORT || 5432),
+        database: process.env.SECURITY_MAP_DB_NAME || 'network_monitor',
+        user: process.env.SECURITY_MAP_DB_USER || 'otkanban',
+        password: process.env.SECURITY_MAP_DB_PASSWORD,
+        ssl: process.env.SECURITY_MAP_DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
+        max: 4,
+        idleTimeoutMillis: 30000,
+        connectionTimeoutMillis: 5000,
+        options: '-c timezone=Asia/Ho_Chi_Minh'
+    })
+    : null;
+securityMapPool?.on('error', err => logger.error('Security Map read-only PG pool error', err.message));
+if (!securityMapPool) logger.warn('Security Map layer disabled: SECURITY_MAP_DB_PASSWORD is not configured');
+
 // ---- LDAP ----
 function authenticateLDAP(username, password) {
     return new Promise((resolve) => {
@@ -148,6 +168,7 @@ app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/api/layout', layoutRouter(pool, logger, Q.getTimes?.camera));
+app.use('/api/security-map', securityMapRouter(securityMapPool, logger));
 app.get('/health', (req, res) => res.json({ ok: true, mqtt: mqttClient.connected, time: nowString() }));
 
 // --- H? tr? so sánh m?t kh?u (hi?n chua dùng vì dang nh?p qua LDAP) ---
@@ -505,6 +526,7 @@ async function shutdown() {
     server.close();
     mqttClient.end(true);
     await pool.end().catch(() => { });
+    await securityMapPool?.end().catch(() => { });
     process.exit(0);
 }
 process.on('SIGINT', shutdown);
