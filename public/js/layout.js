@@ -1097,7 +1097,15 @@
 
       var dragging = false, movedDoor = false, start = null;
       pin.addEventListener('pointerdown', function (e) {
-        if (e.button !== 0) return;
+        // Chỉ cho phép kéo marker trong chế độ Add Magnetic Door và sau khi LDAP login.
+        if (e.button !== 0 || !doorMode) return;
+        if (!window.getAuthToken || !window.getAuthToken()) {
+          e.stopPropagation();
+          if (window.requireLogin) window.requireLogin(function () {
+            flashNote('Đăng nhập thành công. Kéo lại cửa để thay đổi vị trí.');
+          });
+          return;
+        }
         e.preventDefault();
         e.stopPropagation();
         dragging = true; movedDoor = false;
@@ -1118,7 +1126,7 @@
         e.stopPropagation();
         if (!dragging) return;
         dragging = false;
-        if (!movedDoor) { showDoorCard(m); return; }
+        if (!movedDoor) return;
         var nx = Math.max(0, Math.min(1, parseFloat(pin.style.left) / W));
         var ny = Math.max(0, Math.min(1, parseFloat(pin.style.top) / H));
         var run = async function () {
@@ -1139,7 +1147,11 @@
         else run();
       });
       pin.addEventListener('pointercancel', function () { dragging = false; });
-      pin.addEventListener('click', function (e) { e.stopPropagation(); });
+      pin.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (!movedDoor) showDoorCard(m);
+        movedDoor = false;
+      });
       el.pins.appendChild(pin);
     });
   }
