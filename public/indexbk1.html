@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <title>WVN安防设备异常状态监控看板</title>
+    <link rel="icon" type="image/png" href="./images/logo.png">
+    <link rel="stylesheet" href="./style/index.css">
+</head>
+
+<body>
+    <div class="dashboard">
+        <div class="dashboard-header">
+            <div class="dashboard-logo">
+                <svg viewBox="0 0 311.5 64.9" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <polygon
+                        points="4.6,14.6 19.2,14.6 28.2,42.3 28.3,42.3 35.9,14.6 50.8,14.6 59,42.3 59.2,42.3 67.5,14.6 81.3,14.6 65.6,58.8 52.1,58.8 42.9,29.4 42.7,29.4 34.5,58.8 20.8,58.8"
+                        fill="currentColor"></polygon>
+                    <rect x="84.2" y="3.5" width="14.5" height="11.1" fill="currentColor"></rect>
+                    <rect x="84.2" y="14.6" width="14.5" height="44.2" fill="#A1CC56"></rect>
+                    <path
+                        d="M129.8 27.6C127.8 25.1 125.2 23.9 121.9 23.9C119.6 23.9 116.9 24.9 116.9 27.5C116.9 34.1 139.9 28.5 139.9 45.3C139.9 56.6 129 59.9 119.5 59.9C113.3 59.9 106.5 58.4 102.1 53.9L110.4 44.7C112.9 47.8 116 49.5 120 49.5C123.1 49.5 126.2 48.7 126.2 46.3C126.2 39.2 103.2 45.2 103.2 28.4C103.2 18 112.5 13.5 121.8 13.5C127.6 13.5 134.1 15 138.2 19.3L129.8 27.6Z"
+                        fill="currentColor"></path>
+                    <path
+                        d="M173.4 25.5H161.4V40.2C161.4 44.9 161.9 48.4 167.9 48.4C169.4 48.4 172.3 48.2 173.5 47.1V58.5C170.5 59.6 167.1 59.9 163.9 59.9C154.8 59.9 147.8 56.2 147.8 46.5V25.5H139.1V14.6H147.8V3.5H161.5V14.6H173.5V25.5H173.4Z"
+                        fill="currentColor"></path>
+                    <path
+                        d="M178.2 14.6H191.9V21.7H192.1C195 16.3 198.8 13.5 204.8 13.5C206.3 13.5 208.1 13.6 209.3 14V26.5C207.4 26 205.5 25.6 203.5 25.6C193.1 25.6 191.8 31.6 191.8 40.4V58.9H178.1V14.6H178.2Z"
+                        fill="currentColor"></path>
+                    <path
+                        d="M221.5 36.7C221.5 30.1 225.6 25.5 232.4 25.5C239.2 25.5 243.3 30.1 243.3 36.7C243.3 43.3 239.2 47.9 232.4 47.9C225.6 47.9 221.5 43.3 221.5 36.7ZM207.8 36.7C207.8 50.8 218.7 59.9 232.4 59.9C246.1 59.9 257 50.8 257 36.7C257 22.6 246.1 13.5 232.4 13.5C218.7 13.5 207.8 22.6 207.8 36.7Z"
+                        fill="currentColor"></path>
+                    <path
+                        d="M260.8 14.6H273.9V20.6H274.1C275.9 17.1 280.4 13.5 287 13.5C300.8 13.5 303.4 22.6 303.4 34.4V58.8H289.7V37.1C289.7 32 289.6 25.4 282.6 25.4C275.5 25.4 274.4 31 274.4 36.7V58.7H260.7V14.6H260.8Z"
+                        fill="currentColor"></path>
+                </svg>
+            </div>
+            <div class="dashboard-title" id="title">WVN安防设备异常状态监控看板</div>
+            
+            <div class="contact-title" id="contact-title-text" onclick="openContactsModal()" style="cursor: pointer; text-decoration: underline;">IT人员联系方式</div>
+            
+            <div class="header-right-container">
+                <div id="current-time" class="time-display">yyyy/mm/dd hh:MM:ss</div>
+
+                <div class="lang-switch">
+                    <span onclick="setLanguage('zh')" id="lang-zh" class="active">CN</span>
+                    <span class="divider">|</span>
+                    <span onclick="setLanguage('vi')" id="lang-vi">VN</span>
+                    <span class="divider">|</span>
+                    <span onclick="setLanguage('en')" id="lang-en">EN</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid-top">
+            <div class="card">
+                <div class="card-title" id="camera-title-text">摄像头离线数量</div>
+                <div class="circles-row">
+                    <div class="circle-wrap">
+                        <div class="circle abnormal clickable" id="camera-abnormal" onclick="openModal('camera')">0
+                        </div>
+                        <div class="circle-label">异常数(台)</div>
+                    </div>
+                    <div class="circle-wrap">
+                        <div class="circle normal" id="camera-normal">0</div>
+                        <div class="circle-label">正常数(台)</div>
+                    </div>
+                </div>
+
+                <div class="card-time-footer">
+                    <span id="camera-time-title-text">资料更新时间</span>:
+                    <span id="camera-time-value">yyyy/mm/dd hh:MM:ss</span>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-title" id='nvr-title-text'>NVR主机离线数量</div>
+                <div class="circles-row">
+                    <div class="circle-wrap">
+                        <div class="circle abnormal clickable" id="nvr-abnormal" onclick="openModal('nvr')">0</div>
+                        <div class="circle-label">异常数(台)</div>
+                    </div>
+                    <div class="circle-wrap">
+                        <div class="circle normal" id="nvr-normal">0</div>
+                        <div class="circle-label">正常数(台)</div>
+                    </div>
+                </div>
+                <div class="card-time-footer">
+                    <span id="nvr-time-title-text">资料更新时间</span>:
+                    <span id="nvr-time-value">yyyy/mm/dd hh:MM:ss</span>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-title" id='face-title-text'>人脸机离线数量</div>
+                <div class="circles-row">
+                    <div class="circle-wrap">
+                        <div class="circle abnormal clickable" id="face-abnormal" onclick="openModal('face')">0</div>
+                        <div class="circle-label">异常数(台)</div>
+                    </div>
+                    <div class="circle-wrap">
+                        <div class="circle normal" id="face-normal">0</div>
+                        <div class="circle-label">正常数(台)</div>
+                    </div>
+                </div>
+                <div class="card-time-footer">
+                    <span id="face-time-title-text">资料更新时间</span>:
+                    <span id="face-time-value">yyyy/mm/dd hh:MM:ss</span>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-title" id='hr_face-title-text'>人事资料同步异常数(人脸)</div>
+                <div class="circles-row">
+                    <div class="circle-wrap">
+                        <div class="circle abnormal clickable" id="hr_face-abnormal" onclick="openModal('hr_face')">0
+                        </div>
+                        <div class="circle-label">异常数(人)</div>
+                    </div>
+                    <div class="circle-wrap">
+                        <div class="circle normal" id="hr_face-normal">0</div>
+                        <div class="circle-label">正常数(人)</div>
+                    </div>
+                </div>
+                <div class="card-time-footer">
+                    <span id="hr_face-time-title-text">资料更新时间</span>:
+                    <span id="hr_face-time-value">yyyy/mm/dd hh:MM:ss</span>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-title" id='perm-title-text'>人脸权限同步异常数</div>
+                <div class="circles-row">
+                    <div class="circle-wrap">
+                        <div class="circle abnormal clickable" id="perm-abnormal" onclick="openModal('perm')">0</div>
+                        <div class="circle-label">异常数(台)</div>
+                    </div>
+                    <div class="circle-wrap">
+                        <div class="circle normal" id="perm-normal">0</div>
+                        <div class="circle-label">正常数(台)</div>
+                    </div>
+                </div>
+                <div class="card-time-footer">
+                    <span id="perm-time-title-text">资料更新时间</span>:
+                    <span id="perm-time-value">yyyy/mm/dd hh:MM:ss</span>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-title" id='accesscontrol-title-text'>门禁控制器离线数量</div>
+                <div class="circles-row">
+                    <div class="circle-wrap">
+                        <div class="circle abnormal clickable" id="accesscontrol-abnormal"
+                            onclick="openModal('accesscontrol')">0</div>
+                        <div class="circle-label">异常数(台)</div>
+                    </div>
+                    <div class="circle-wrap">
+                        <div class="circle normal" id="accesscontrol-normal">0</div>
+                        <div class="circle-label">正常数(台)</div>
+                    </div>
+                </div>
+                <div class="card-time-footer">
+                    <span id="accesscontrol-time-title-text">资料更新时间</span>:
+                    <span id="accesscontrol-time-value">yyyy/mm/dd hh:MM:ss</span>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-title" id='hr_door-title-text'>人事资料同步异常数(门禁)</div>
+                <div class="circles-row">
+                    <div class="circle-wrap">
+                        <div class="circle abnormal clickable" id="hr_door-abnormal" onclick="openModal('hr_door')">0
+                        </div>
+                        <div class="circle-label">异常数(人)</div>
+                    </div>
+                    <div class="circle-wrap">
+                        <div class="circle normal" id="hr_door-normal">0</div>
+                        <div class="circle-label">正常数(人)</div>
+                    </div>
+                </div>
+                <div class="card-time-footer">
+                    <span id="hr_door-time-title-text">资料更新时间</span>:
+                    <span id="hr_door-time-value">yyyy/mm/dd hh:MM:ss</span>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-title" id='magnetdoor-title-text'>门磁主机离线数量</div>
+                <div class="circles-row">
+                    <div class="circle-wrap">
+                        <div class="circle abnormal clickable" id="magnetdoor-abnormal"
+                            onclick="openModal('magnetdoor')">0
+                        </div>
+                        <div class="circle-label">异常数(台)</div>
+                    </div>
+                    <div class="circle-wrap">
+                        <div class="circle normal" id="magnetdoor-normal">0</div>
+                        <div class="circle-label">正常数(台)</div>
+                    </div>
+                </div>
+                <div class="card-time-footer">
+                    <span id="magnetdoor-time-title-text">资料更新时间</span>:
+                    <span id="magnetdoor-time-value">yyyy/mm/dd hh:MM:ss</span>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-title" id='visitor-title-text'>访客未出厂异常数</div>
+                <div class="circles-row">
+                    <div class="circle-wrap">
+                        <div class="circle abnormal clickable" id="visitor-abnormal"
+                            onclick="openModal('visitor')">0
+                        </div>
+                        <div class="circle-label">异常数(人)</div>
+                    </div>
+                    <div class="circle-wrap">
+                        <div class="circle normal" id="visitor-normal">0</div>
+                        <div class="circle-label">正常数(人)</div>
+                    </div>
+                </div>
+                <div class="card-time-footer">
+                    <span id="visitor-time-title-text">资料更新时间</span>:
+                    <span id="visitor-time-value">yyyy/mm/dd hh:MM:ss</span>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="overlay" id="overlay">
+            <div class="modal">
+                <div class="modal-header">
+                    <div style="display: flex; align-items: center; gap: 20px;">
+                        <div class="modal-header-title" id="modal-title"></div>
+                        <button class="btn-download" id="btn-excel-download" onclick="downloadCSV()">Excel</button>
+                    </div>
+                    <button class="modal-close-btn" onclick="closeModal()">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="section-header" id="modal-section-header">
+    <span class="abnormal_detail" id="section-label-text"></span> 
+    <span class="section-count" id="section-count-val" onclick="viewAllDetail()" style="cursor: pointer; text-decoration: underline; color: #ff4d4f;">0</span>
+</div>
+                    <div id="modal-table-container"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <script src="./languages.js"></script>
+    <script src = "./js/mqtt.min.js" ></script>
+    <script>
+        // --- BIẾN TOÀN CỤC ---
+        let CURRENT_DETAIL_DATA = null;
+        let CURRENT_TYPE = "";
+        let PREVIOUS_TYPE = "";
+        let CURRENT_LANG = localStorage.getItem('lang') || 'zh';
+        let GLOBAL_CONTACTS_DATA = [];
+
+        // --- QUẢN LÝ NGÔN NGỮ ---
+        function setLanguage(lang) {
+            CURRENT_LANG = lang;
+            localStorage.setItem('lang', lang);
+            const dict = window.i18n[lang];
+            if (!dict) return;
+
+            document.getElementById('contact-title-text').textContent = dict.contact_title;
+            document.getElementById('title').textContent = dict.title;
+
+            const keys = ['camera', 'nvr', 'face', 'hr_face', 'perm', 'accesscontrol', 'hr_door', 'magnetdoor', 'visitor'];
+            keys.forEach(key => {
+                const titleEl = document.getElementById(`${key}-title-text`);
+                if (titleEl) titleEl.textContent = dict[key];
+
+                const unit = key.includes('hr') || key.includes('visitor') ? dict.unit_ren : dict.unit_tai;
+                const abnormalLabel = document.querySelector(`#${key}-abnormal + .circle-label`);
+                if (abnormalLabel) abnormalLabel.textContent = `${dict.abnormal}(${unit})`;
+
+                const normalLabel = document.querySelector(`#${key}-normal + .circle-label`);
+                if (normalLabel) normalLabel.textContent = `${dict.normal}(${unit})`;
+
+                const timeTitleEl = document.getElementById(`${key}-time-title-text`);
+                if (timeTitleEl && dict.update_time) {
+                    timeTitleEl.textContent = dict.update_time;
+                }
+            });
+
+            const sectionLabel = document.getElementById('section-label-text');
+            if (sectionLabel) {
+                sectionLabel.textContent = (dict.abnormal_detail || "Abnormal Detail") + ":";
+            }
+
+            document.querySelectorAll('.lang-switch span').forEach(el => el.classList.remove('active'));
+            document.getElementById(`lang-${lang}`).classList.add('active');
+
+            // Tự động vẽ lại cấu trúc Modal nếu đang hiển thị dữ liệu
+            const overlay = document.getElementById('overlay');
+            if (overlay && overlay.classList.contains('active')) {
+                if (CURRENT_TYPE === "it_contacts") {
+                    openContactsModal();
+                } else if (CURRENT_DETAIL_DATA && CURRENT_DETAIL_DATA.rows) {
+                    const isSub = CURRENT_TYPE.startsWith('sub_');
+                    if (!isSub) {
+                        document.getElementById('modal-title').textContent = `${dict[CURRENT_TYPE]} - ${dict.abnormal_detail}`;
+                    }
+                    renderTable(CURRENT_DETAIL_DATA.rows, CURRENT_TYPE, isSub);
+                }
+            }
+        }
+
+        // --- KẾT NỐI MQTT ---
+        const mqttClient = mqtt.connect('wss://wvnitsec.wistron.com/mqtt', {
+        keepalive: 30,
+        protocolVersion: 4,
+        clean: true,
+        reconnectPeriod: 1000,
+        connectTimeout: 30 * 1000
+    });
+
+        mqttClient.on('connect', () => {
+            console.log("MQTT Connected");
+            mqttClient.subscribe('wvn/security/dashboard');
+            mqttClient.subscribe('wvn/security/contacts');
+            mqttClient.subscribe('wvn/security/response/#');
+            mqttClient.subscribe('wvn/security/gettimes');
+        });
+
+        mqttClient.on('message', (topic, message) => {
+            const data = JSON.parse(message.toString());
+            if (topic === 'wvn/security/dashboard') {
+                updateDashboardUI(data);
+            }
+            if (topic === 'wvn/security/gettimes') {
+                updateTime(data);
+            }
+            else if (topic === 'wvn/security/contacts') {
+                renderContacts(data);
+            }
+        });
+
+        // --- CẬP NHẬT GIAO DIỆN CHÍNH ---
+        function updateDashboardUI(data) {
+            Object.keys(data).forEach(key => {
+                const abnormalEl = document.getElementById(`${key}-abnormal`);
+                const normalEl = document.getElementById(`${key}-normal`);
+
+                if (abnormalEl && normalEl) {
+                    abnormalEl.textContent = data[key].abnormal;
+                    normalEl.textContent = data[key].normal;
+                    if (data[key].abnormal > 0) {
+                        abnormalEl.classList.add('blink');
+                        abnormalEl.classList.remove('is-zero');
+                    } else {
+                        abnormalEl.classList.remove('blink');
+                        abnormalEl.classList.add('is-zero');
+                    }
+                }
+            });
+        }
+
+        function updateTime(data) {
+            if (!data) return;
+            console.log("=== Nhận dữ liệu thời gian mới từ MQTT ===", data);
+            const keys = ['face', 'nvr', 'hr_face', 'hr_door', 'accesscontrol', 'perm', 'camera', 'magnetdoor', 'visitor'];
+            keys.forEach(key => {
+                if (data[key]) {
+                    const timeValueEl = document.getElementById(`${key}-time-value`);
+                    if (timeValueEl) {
+                        timeValueEl.textContent = data[key];
+                    }
+                }
+            });
+        }
+
+        async function viewAllDetail() {
+            const supportAll = ['hr_face', 'hr_door', 'perm'];
+            if (!supportAll.includes(CURRENT_TYPE)) return;
+
+            const dict = window.i18n[CURRENT_LANG];
+            const titleEl = document.getElementById('modal-title');
+            const typeMapping = {
+                'hr_face': 'all_hrface',
+                'hr_door': 'all_hrdoor',
+                'perm': 'all_perm'
+            };
+
+            const allType = typeMapping[CURRENT_TYPE];
+
+            titleEl.innerHTML = `
+                <button onclick="openModal(PREVIOUS_TYPE)" class="btn-back"> ← Back </button> 
+                <span style="margin-left:10px">ALL - ${dict[CURRENT_TYPE]} - ${dict.abnormal_detail}</span>`;
+
+            try {
+                const data = await getMqttData('wvn/security/request/all_detail', { type: allType });
+                CURRENT_DETAIL_DATA = data;
+                renderTable(data.rows, CURRENT_TYPE, true);
+            } catch (e) {
+                console.error("View All Error:", e);
+            }
+        }
+
+        function renderContacts(data) {
+            GLOBAL_CONTACTS_DATA = data;
+        }
+
+        function openContactsModal() {
+            const dict = window.i18n[CURRENT_LANG];
+            CURRENT_TYPE = "it_contacts";
+            
+            document.getElementById('overlay').classList.add('active');
+            document.getElementById('modal-title').textContent = dict.contact_title || "IT人员联系方式";
+            document.getElementById('modal-section-header').style.display = 'none';
+            document.getElementById('btn-excel-download').style.display = 'none';
+
+            const cols = ["No.", "Function", "Name", "Teams", "Remark"];
+
+            let html = `<table class="detail-table">
+                        <thead>
+                            <tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr>
+                        </thead>
+                        <tbody>`;
+
+            if (!GLOBAL_CONTACTS_DATA || GLOBAL_CONTACTS_DATA.length === 0) {
+                html += `<tr><td colspan="${cols.length}" style="text-align:center;">${dict.no_data || 'No Data'}</td></tr>`;
+            } else {
+                html += GLOBAL_CONTACTS_DATA.map((r, index) =>
+                    `<tr>
+                        <td>${index + 1}</td>
+                        <td>${r.function || r.Function || ''}</td>
+                        <td>${r.name || r.Name || ''}</td>
+                        <td>${r.teams || r.Teams || ''}</td>
+                        <td>${r.remark || r.Remark || ''}</td>
+                    </tr>`
+                ).join('');
+            }
+
+            document.getElementById('modal-table-container').innerHTML = html + `</tbody></table>`;
+        }
+
+        // --- REQUEST DATA QUA MQTT ---
+        function getMqttData(requestTopic, payload) {
+            return new Promise((resolve) => {
+                const requestId = Math.random().toString(36).substring(7);
+                const handler = (topic, message) => {
+                    const data = JSON.parse(message.toString());
+                    if (data.requestId === requestId) {
+                        mqttClient.off('message', handler);
+                        resolve(data);
+                    }
+                };
+                mqttClient.on('message', handler);
+                mqttClient.publish(requestTopic, JSON.stringify({ ...payload, requestId }));
+            });
+        }
+
+        // --- MODAL LOGIC ---
+        async function openModal(type) {
+            const dict = window.i18n[CURRENT_LANG];
+            PREVIOUS_TYPE = type;
+            CURRENT_TYPE = type;
+            
+            document.getElementById('modal-section-header').style.display = 'block';
+            document.getElementById('btn-excel-download').style.display = 'block';
+            
+            document.getElementById('overlay').classList.add('active');
+            document.getElementById('modal-title').textContent = `${dict[type]} - ${dict.abnormal_detail}`;
+
+            try {
+                const data = await getMqttData('wvn/security/request/detail', { type });
+                CURRENT_DETAIL_DATA = data;
+                renderTable(data.rows, type);
+            } catch (e) { console.error(e); }
+        }
+
+        async function openPersonnelDetail(subType, id) {
+            const dict = window.i18n[CURRENT_LANG];
+            const titleEl = document.getElementById('modal-title');
+            titleEl.innerHTML = `<button onclick="openModal(PREVIOUS_TYPE)" class="btn-back"> ← Back </button> <span style="margin-left:10px">${id} - ${dict.abnormal_detail}</span>`;
+
+            try {
+                const data = await getMqttData('wvn/security/request/subdetail', { type: subType, id });
+                CURRENT_DETAIL_DATA = data;
+                renderTable(data.rows, subType, true);
+            } catch (e) { console.error(e); }
+        }
+
+        function renderTable(rows, type, isSub = false) {
+    const dict = window.i18n[CURRENT_LANG];
+    const countVal = document.getElementById('section-count-val');
+
+    if (isSub) {
+        countVal.onclick = null;
+        countVal.style.cursor = "default";
+        countVal.style.textDecoration = "none";
+    } else {
+        const supportAll = ['hr_face', 'hr_door', 'perm'];
+        if (supportAll.includes(type)) {
+            countVal.onclick = viewAllDetail;
+            countVal.style.cursor = "pointer";
+            countVal.style.textDecoration = "underline";
+        } else {
+            countVal.onclick = null;
+            countVal.style.cursor = "default";
+            countVal.style.textDecoration = "none";
+        }
+    }
+
+    let colKey = type.replace('sub_', '').replace('all_', '').replace('hrface', 'hr_face').replace('hrdoor', 'hr_door');
+    const cols = isSub ? dict.cols_map_sub[colKey] : dict.cols_map[type];
+
+    // --- ĐÃ SỬA: Tách biệt logic tính toán số lượng cho từng nhóm loại dữ liệu ---
+    let total = 0;
+    if (type === "visitor") {
+        // Khách ra vào trả về danh sách chi tiết từng người -> Đếm theo số dòng thực tế
+        total = rows.length; 
+    } else if (!isSub && type.includes('hr')) {
+        // Dữ liệu tổng hợp từ HR -> Cộng dồn giá trị ở cột số lượng (index 1)
+        rows.forEach(r => total += (parseInt(r[1]) || 0));
+    } else {
+        // Các trường hợp thiết bị hoặc sub-modal -> Đếm theo số dòng thực tế
+        total = rows.length;
+    }
+
+    // --- ĐÃ SỬA: Xác định hiển thị đơn vị Người (人) hay Thiết bị (台) chính xác ---
+    let isPeople = false;
+    if (isSub) {
+        // Nếu là chi tiết của hr (sub_hrface, sub_hrdoor) thì nội dung bên trong là danh sách người
+        isPeople = type.includes('hrface') || type.includes('hrdoor') || type.includes('hr_');
+    } else {
+        // Ở màn hình chính, cả nhóm HR và Visitor đều dùng đơn vị con người
+        isPeople = type.includes('hr') || type === 'visitor';
+    }
+
+    // Gán lại chuỗi hiển thị (ví dụ: "12 人" hoặc "0 人" thay vì bị nhảy chữ "Thiết bị")
+    countVal.textContent = `${total} ${isPeople ? dict.unit_ren : dict.unit_tai}`;
+
+    // --- Tiến hành render cấu trúc bảng HTML ---
+    let html = `<table class="detail-table">
+                <thead>
+                    <tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr>
+                </thead>
+                <tbody>`;
+
+    if (rows.length === 0) {
+        html += `<tr><td colspan="${cols.length}" style="text-align:center;">${dict.no_data}</td></tr>`;
+    } else {
+        html += rows.map((row, index) => {
+            let trAttr = "";
+            if (!isSub && ['perm', 'hr_face', 'hr_door'].includes(type)) {
+                let subType = type === 'perm' ? 'sub_perm' : (type === 'hr_face' ? 'sub_hrface' : 'sub_hrdoor');
+                let identifier = (type === 'perm') ? row[1] : row[0];
+                trAttr = `onclick="openPersonnelDetail('${subType}', '${identifier}')" style="cursor:pointer" class="clickable-row"`;
+            }
+
+            return `<tr ${trAttr}>
+                <td>${index + 1}</td>
+                ${row.map(cell => `<td>${cell ?? ''}</td>`).join('')}
+            </tr>`;
+        }).join('');
+    }
+
+    document.getElementById('modal-table-container').innerHTML = html + `</tbody></table>`;
+}
+
+        function formatLocalTime(isoString) {
+            if (!isoString) return '';
+            const date = new Date(isoString);
+            return date.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+        }
+
+        function updateClock() {
+            const now = new Date();
+            const hours = String(now.getHours()).padStart(2, '0');
+            const minutes = String(now.getMinutes()).padStart(2, '0');
+            const seconds = String(now.getSeconds()).padStart(2, '0');
+
+            const day = String(now.getDate()).padStart(2, '0');
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const year = now.getFullYear();
+
+            const timeString = `${year}/${month}/${day} ${hours}:${minutes}:${seconds}`;
+            document.getElementById('current-time').textContent = timeString;
+        }
+
+        updateClock();
+        setInterval(updateClock, 1000);
+
+        function closeModal() { document.getElementById('overlay').classList.remove('active'); }
+
+        function downloadCSV() {
+            if (!CURRENT_DETAIL_DATA || CURRENT_TYPE === "it_contacts") return;
+            const dict = window.i18n[CURRENT_LANG];
+            let colKey = CURRENT_TYPE.replace('sub_', '').replace('hrface', 'hr_face').replace('hrdoor', 'hr_door');
+            const cols = CURRENT_TYPE.startsWith('sub_') ? dict.cols_map_sub[colKey] : dict.cols_map[CURRENT_TYPE];
+
+            let csv = '\uFEFF' + cols.join(',') + '\n';
+            CURRENT_DETAIL_DATA.rows.forEach((r, i) => {
+                csv += [i + 1, ...r].map(v => `"${(v || '').toString().replace(/"/g, '""')}"`).join(',') + '\n';
+            });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `Export_${CURRENT_TYPE}.csv`;
+            link.click();
+        }
+
+        document.addEventListener('DOMContentLoaded', () => setLanguage(CURRENT_LANG));
+    </script>
+</body>
+
+</html>

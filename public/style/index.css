@@ -1,0 +1,1216 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: #0a0a0a;
+  font-family: 'Microsoft YaHei', '微软雅黑', Arial, sans-serif;
+  color: #fff;
+  min-height: 100vh;
+}
+
+.dashboard {
+  padding: 10px;
+  width: 100vw;
+  height: 100vh;
+  margin: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  /* Đóng vai trò trục dọc */
+  overflow: hidden;
+}
+
+/* Container tiêu đề chính */
+.dashboard-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 20px;
+  border-bottom: 1px solid #333;
+  margin-bottom: 10px;
+  height: 60px;
+  flex-shrink: 0;
+}
+
+/* Khối bọc ngoài để xếp dọc thời gian và ngôn ngữ */
+.header-right-container {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  /* SỬA THÀNH flex-start để hai dòng thẳng hàng bằng nhau ở ĐẦU DÒNG */
+  gap: 4px;
+  /* Khoảng cách giữa thời gian và thanh ngôn ngữ */
+  font-family: sans-serif;
+}
+
+/* Định dạng cho phần hiển thị thời gian */
+.time-display {
+  color: #fffdfd;
+  /* Màu xám nhẹ hợp với nền tối */
+  font-size: 13px;
+  letter-spacing: 0.5px;
+}
+
+.lang-switch {
+  display: flex;
+  align-items: center;
+  /* margin-left: auto; */
+  /* XÓA/COMMENT DÒNG NÀY để không bị đẩy lệch sang phải */
+  font-size: 14px;
+  color: #888;
+}
+
+.lang-switch span {
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.lang-switch span:hover {
+  color: #fff;
+}
+
+.lang-switch span.active {
+  color: #A1CC56;
+  /* Màu xanh Wistron */
+  font-weight: bold;
+}
+
+.lang-switch .divider {
+  /* Bạn có thể giảm margin bên trái của chữ CN đầu tiên nếu muốn nó sát mép hẳn */
+  margin: 0 10px;
+  cursor: default;
+  color: #333;
+}
+
+.dashboard-logo {
+  flex: 0 0 150px;
+  /* Cố định độ rộng vùng Logo, không cho co giãn */
+}
+
+.dashboard-logo svg {
+  height: 100%;
+  width: auto;
+}
+
+/* Định dạng chữ tiêu đề */
+.dashboard-title {
+  flex: 1;
+  /* Chiếm toàn bộ không gian còn trống ở giữa */
+  text-align: center;
+  font-size: 25px;
+  font-weight: bold;
+  color: #fff;
+  white-space: nowrap;
+  /* Ưu tiên trên 1 hàng */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* Nếu quá dài sẽ hiện dấu ... thay vì xuống hàng làm nát layout */
+  margin: 0 15px;
+}
+
+/* ── Main 3-column grid ── */
+.grid-top {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  /* 3 cột bằng nhau */
+  grid-template-rows: repeat(3, 1fr);
+  /* Cấu trúc 3 hàng tự động giãn bằng nhau */
+  gap: 10px;
+  /* Tăng nhẹ gap từ 4px lên 10px giúp layout thoáng và đẹp hơn */
+  flex-grow: 1;
+  /* Ép lưới chiếm trọn phần không gian trống còn lại của màn hình */
+  margin-bottom: 0;
+}
+
+/* ── Bottom row: 1 card + 1 empty + 1 contact ── */
+.grid-bottom {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 4px;
+}
+
+/* ── Card ── */
+.card {
+  position: relative;
+  background: #111;
+  border: 1px solid #2e2e2e;
+  padding: 15px 10px 20px;
+  /* Giảm bớt padding top thừa */
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  /* Căn giữa toàn bộ nội dung trong card theo chiều dọc */
+  align-items: center;
+}
+
+.card-time-footer {
+  position: absolute;
+  bottom: 2px;
+  /* Đẩy sát xuống cạnh dưới một chút */
+  right: 10px;
+  /* Dịch vào trong một tí để thẳng hàng dọc với chữ "正常数(台)" phía trên */
+  font-size: calc(8px + 0.1vw);
+  /* Hạ font chữ xuống 12px nhìn sẽ tinh tế và phụ trợ hơn cho các con số lớn */
+  color: #aaa;
+  white-space: nowrap;
+  /* Hạ tông màu tối hơn một chút để làm nổi bật dữ liệu chính */
+  margin: 0;
+  padding: 0;
+  /* Reset padding về 0 để không lỗi định vị */
+  font-family: 'Microsoft YaHei', '微软雅黑', Arial, sans-serif;
+  /* Font thanh thoát */
+  letter-spacing: 0.5px;
+  /* Giãn cách nhẹ giữa các chữ và số nhìn sẽ rất sang */
+}
+
+.card-title {
+  font-size: 14px;
+  color: #f0f0f0;
+  font-weight: bold;
+  margin-bottom: 12px;
+  letter-spacing: 0.5px;
+}
+
+.circles-row {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+  margin-bottom: 6px;
+}
+
+.circle-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.circle {
+  /* SỬA LẠI: Ô tròn sẽ bằng khoảng 5% chiều rộng màn hình */
+  width: 8vw;
+  height: 8vw;
+
+  /* Giới hạn kích thước tối thiểu và tối đa để không bị quá bé hoặc quá to */
+  min-width: 60px;
+  min-height: 60px;
+  max-width: 90px;
+  max-height: 90px;
+
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  /* SỬA LẠI: Kích thước chữ bên trong cũng co giãn theo ô tròn */
+  font-size: calc(12px + 0.6vw);
+
+  font-weight: bold;
+  color: #fff;
+  transition: transform 0.15s, box-shadow 0.15s;
+  position: relative;
+}
+
+.circle.abnormal {
+  background: radial-gradient(circle at 35% 35%, #e83333, #991111);
+}
+
+.circle.normal {
+  background: radial-gradient(circle at 35% 35%, #33aa33, #116611);
+}
+
+
+.circle.clickable {
+  cursor: pointer;
+}
+
+.circle.clickable:hover {
+  transform: scale(1.07);
+  box-shadow: 0 0 14px rgba(220, 50, 50, 0.6);
+}
+
+.circle.clickable:active {
+  transform: scale(0.97);
+}
+
+/* pulse ring on abnormal clickable */
+.circle.clickable.abnormal::after {
+  content: '';
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 2px solid rgba(220, 50, 50, 0.5);
+  animation: pulse-ring 2s infinite;
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+
+  70% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+.circle-label {
+  font-size: calc(9px + 0.1vw);
+  /* Tự động giãn từ 10px trở lên tùy màn hình */
+  color: #aaa;
+  white-space: nowrap;
+  /* Giữ chữ trên một hàng không bị xuống dòng lỗi */
+}
+
+/* --- Khối bọc ngoài cùng của phần liên hệ IT --- */
+.contact-card {
+  width: 100%;
+  margin-top: 5px;
+  /* Tạo khoảng cách vừa phải với hàng card phía trên */
+  display: flex;
+  flex-direction: column;
+}
+
+/* Tiêu đề bảng "IT人员联系方式" */
+.contact-title {
+  color: #dcdcdc;
+  font-size: 14px;
+  font-weight: bold;
+  text-align: left;
+  text-decoration: none !important;
+
+  /* Phần khung hiện tại của bạn */
+  border: 1px solid #e5c133;
+  border-radius: 6px;
+  padding: 6px 12px;
+  display: inline-block;
+
+  /* --- THÊM DÒNG NÀY ĐỂ ĐẨY THỜI GIAN RA --- */
+  margin-right: 15px;
+  /* Tăng/giảm số px nếu muốn cách rộng hơn */
+  vertical-align: middle;
+  /* Giúp khung và chữ thời gian thẳng hàng dòng với nhau */
+}
+
+/* Container bọc ngang cả 3 bảng */
+.contact-tables-container {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  /* Khớp với khoảng cách gap: 10px của .grid-top phía trên */
+  width: 100%;
+}
+
+/* Định dạng cho từng phần bao bọc bảng chiếm diện tích bằng nhau */
+.contact-table-wrapper {
+  flex: 1;
+  min-width: 0;
+  /* Tránh tràn layout */
+}
+
+/* Định dạng cấu trúc bảng */
+.contact-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: #fff;
+  font-size: 13px;
+}
+
+/* Định dạng header và ô dữ liệu khớp với viền trắng mảnh trong ảnh mẫu */
+.contact-table th,
+.contact-table td {
+  border: 1px solid #aaa;
+  padding: 6px 8px;
+  text-align: left;
+}
+
+/* Định dạng riêng cho hàng tiêu đề của bảng liên hệ giống như ảnh */
+.contact-table th {
+  background-color: transparent;
+  /* Hoặc giữ đen nền tùy ý */
+  font-weight: bold;
+}
+
+.empty-card {
+  background: transparent;
+  border: none;
+}
+
+/* ══════════════════════════════
+     MODAL OVERLAY
+  ══════════════════════════════ */
+.overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.85);
+  z-index: 300;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(3px);
+}
+
+.overlay.active {
+  display: flex;
+}
+
+.modal {
+  background: #0f0f0f;
+  border: 1px solid #333;
+  width: 98%;
+  max-width: 1600px;
+  max-height: 92vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 0 30px rgba(0, 0, 0, 0.5);
+}
+
+.modal-header {
+  background: #1a1a1a;
+  padding: 12px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #333;
+}
+
+.modal-header-title {
+  font-size: 16px;
+  font-weight: bold;
+  color: #fff;
+}
+
+.modal-close-btn {
+  background: #cc2222;
+  border: none;
+  color: #fff;
+  width: 30px;
+  height: 30px;
+  cursor: pointer;
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s;
+}
+
+.modal-close-btn:hover {
+  background: #aa1111;
+}
+
+.modal-body {
+  padding: 20px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* Section header: Tên mục + Số lượng đỏ */
+.section-header {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  margin-bottom: 15px;
+}
+
+.section-name {
+  font-size: 14px;
+  color: #ddd;
+}
+
+.section-count {
+  color: #ff4444;
+  background: #2a0a0a;
+  padding: 4px 12px;
+  font-weight: bold;
+  font-size: 16px;
+  border-radius: 2px;
+}
+
+/* Bảng chi tiết giống ảnh */
+.detail-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  border: 1px solid #333;
+  table-layout: fixed;
+}
+
+.detail-table th {
+  background: #1e1e1e;
+  color: #888;
+  font-weight: normal;
+  border: 1px solid #333;
+  padding: 8px 6px;
+  text-align: center;
+  white-space: normal;
+  word-break: break-word;
+  vertical-align: middle;
+}
+
+.detail-table td {
+  color: #eee;
+  border: 1px solid #2a2a2a;
+  padding: 8px 6px;
+  text-align: center;
+  white-space: normal;
+  word-break: break-word;
+  vertical-align: middle;
+}
+
+.detail-table tr:nth-child(even) td {
+  background: #141414;
+}
+
+.detail-table tr:hover td {
+  background: #1d1d1d;
+}
+
+/* Trạng thái khi bất thường bằng 0: Màu xanh, không nháy, không click */
+.circle.abnormal.is-zero {
+  background: radial-gradient(circle at 35% 35%, #33aa33, #116611) !important;
+  border: None;
+  animation: none !important;
+  pointer-events: none;
+  /* Ngăn không cho click */
+  cursor: default;
+  /* Đổi con trỏ chuột về mặc định */
+}
+
+/* Ẩn hiệu ứng nháy lan tỏa khi bằng 0 */
+.circle.abnormal.is-zero::after {
+  display: none !important;
+}
+
+/* Ngoại lệ (card camera): màu tím theo thiết kế */
+.circle.exception {
+  background: radial-gradient(circle at 25% 25%, #ffd45a, #e4a923);
+}
+
+/* Bị che (card camera): màu vàng theo thiết kế */
+.circle.covered {
+  background: radial-gradient(circle at 25% 25%, #b58be6, #8a5cc4);
+}
+
+.circle.covered.clickable {
+  cursor: pointer;
+}
+
+.circle.covered.clickable:hover {
+  transform: scale(1.07);
+  box-shadow: 0 0 14px #ffd45a;
+}
+
+.circle.clickable.covered::after {
+  content: '';
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 212, 90, 0.5);
+  animation: pulse-ring 2s infinite;
+}
+
+.circle.exception.clickable {
+  cursor: pointer;
+}
+
+.circle.exception.clickable:hover {
+  transform: scale(1.07);
+  box-shadow: 0 0 14px #b58be6;
+}
+
+.circle.clickable.exception::after {
+  content: '';
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 2px solid rgba(181, 139, 230, 0.5);
+  animation: pulse-ring 2s infinite;
+}
+
+/* Trạng thái khi Ngoại lệ bằng 0: Đổi sang màu xanh lá, bỏ gạch chân, khóa click */
+.circle.exception.is-zero {
+  background: radial-gradient(circle at 35% 35%, #33aa33, #116611) !important;
+  text-decoration: none !important;
+  pointer-events: none;
+  cursor: default;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+/* Bị che = 0: đổi sang xanh, khóa click (giống Ngoại lệ và các card khác) */
+.circle.covered.is-zero {
+  background: radial-gradient(circle at 35% 35%, #33aa33, #116611) !important;
+  pointer-events: none;
+  cursor: default;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+.circle.covered.is-zero::after {
+  display: none !important;
+}
+
+/* ══════════════════════════════════════════════════════════
+   CARD CAMERA: lưới 2 hàng x 2 cột, mỗi ô = VÒNG TRÒN (giống các card khác) + SỐ ở BÊN PHẢI,
+   nhãn nằm bên dưới vòng tròn.
+   Hàng 1: Offline (đỏ) | Bị che (vàng)      Hàng 2: Ngoại lệ (tím) | Bình thường (xanh)
+   Giữ nguyên id camera-abnormal / camera-covered / camera-exception / camera-normal
+   nên JS cập nhật số và class blink / is-zero vẫn chạy như cũ.
+   Cách làm: phần tử .circle thành hàng ngang; hình tròn màu được vẽ bằng ::before,
+   còn số (text của phần tử) tự nằm bên phải.
+   ══════════════════════════════════════════════════════════ */
+.card-camera .circles-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px 10px;
+    width: 100%;
+    justify-items: center;
+    align-items: start;
+}
+
+.card-camera .circle-wrap {
+    display:flex;
+    flex-direction:column;
+    align-items:flex-start;
+    min-width:110px;
+}
+
+/* Ô chứa: bỏ nền tròn, xếp ngang [vòng tròn][số] */
+.card-camera .circle {
+    display:flex;
+    flex-direction:row;
+    align-items:center;
+    justify-content:flex-start;
+    gap:8px;
+
+    width:auto;
+    height:auto;
+    min-width:auto;
+    min-height:auto;
+    max-width:none;
+    max-height:none;
+
+    background:none !important;
+    border-radius:0;
+    box-shadow:none !important;
+
+    font-size:20px;
+    font-weight:bold;
+    line-height:1;
+}
+
+/* Vòng tròn màu (cùng gradient với các card khác) */
+.card-camera .circle::before {
+    content:'';
+    width:25px;
+    height:25px;
+    border-radius:50%;
+    flex-shrink:0;
+}
+
+.card-camera .circle.abnormal::before {
+  background: radial-gradient(circle at 35% 35%, #e83333, #991111);
+  --ring: rgba(220, 50, 50, 0.55);
+}
+
+.card-camera .circle.covered::before {
+  background: radial-gradient(circle at 35% 35%, #e83333, #991111);
+  --ring: rgba(220, 50, 50, 0.55);
+}
+
+.card-camera .circle.exception::before {
+  background: radial-gradient(circle at 35% 35%, #ff9f1a, #cd7f00);
+  --ring: rgba(251, 176, 47, 0.532);
+}
+
+
+.card-camera .circle.normal::before {
+  background: radial-gradient(circle at 35% 35%, #33aa33, #116611);
+}
+
+.card-camera .circle.covered:hover {
+  transform: scale(1.07);
+  box-shadow: 0 0 14px #ff9f1a;
+}
+
+.card-camera .circle.covered::after {
+  content: '';
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 2px solid rgba(251, 176, 47, 0.532);
+  animation: pulse-ring 2s infinite;
+}
+/* Vòng sóng lan tỏa (thay cho ::after gốc vốn phủ cả ô chứa) */
+.card-camera .circle::after {
+  display: none !important;
+}
+
+.card-camera .circle.clickable::before {
+  animation: cam-ring 2s infinite;
+}
+
+@keyframes cam-ring {
+  0% {
+    box-shadow: 0 0 0 0 var(--ring);
+  }
+
+  70%,
+  100% {
+    box-shadow: 0 0 0 14px transparent;
+  }
+}
+
+.card-camera .circle.clickable:hover::before {
+  transform: scale(1.07);
+}
+
+/* Số = 0: vòng tròn đổi sang xanh, không nháy, không click (giống các card khác).
+   Cần độ ưu tiên cao hơn các rule is-zero gốc (đang tô nền cho cả ô chứa) */
+.card-camera .circle.abnormal.is-zero,
+.card-camera .circle.covered.is-zero,
+.card-camera .circle.exception.is-zero {
+  background: none !important;
+}
+
+.card-camera .circle.is-zero::before {
+  background: radial-gradient(circle at 35% 35%, #33aa33, #116611) !important;
+  animation: none !important;
+}
+
+/* Thêm vào cuối file index.css */
+.btn-download {
+  background: #1d6f42;
+  /* Màu xanh lá đặc trưng của Excel */
+  color: white;
+  border: none;
+  padding: 5px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  border-radius: 3px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.2s;
+}
+
+.btn-download:hover {
+  background: #155231;
+}
+
+.btn-download svg {
+  margin-bottom: -2px;
+}
+
+.btn-back {
+  background: #444;
+  color: white;
+  border: none;
+  padding: 5px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  margin-right: 10px;
+  font-size: 14px;
+  transition: background 0.3s;
+}
+
+.btn-back:hover {
+  background: #666;
+}
+
+.clickable-row:hover {
+  background-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+/* ========== EDIT EXCEPTION MODAL ========== */
+#edit-overlay {
+  z-index: 9999;
+}
+
+.edit-modal {
+  max-width: 520px;
+  width: 90%;
+}
+
+.edit-modal-body {
+  padding: 20px;
+}
+
+.edit-camera-info-box {
+  margin-bottom: 14px;
+  padding: 10px;
+  background: #1a1a2e;
+  border-radius: 6px;
+}
+
+.edit-camera-info-text {
+  color: #aaa;
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.edit-field-group {
+  margin-bottom: 16px;
+}
+
+.edit-field-label {
+  display: block;
+  color: #ccc;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+
+.edit-exclude-hint {
+  color: #888;
+  font-size: 11px;
+  margin-left: 8px;
+}
+
+.edit-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  background: #1e1e2e;
+  color: #fff;
+  border: 1px solid #444;
+  border-radius: 6px;
+  padding: 10px;
+  font-size: 14px;
+  resize: vertical;
+  outline: none;
+}
+
+.edit-textarea:focus {
+  border-color: #1e88e5;
+}
+
+.edit-btn-row {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.edit-btn {
+  padding: 8px 20px;
+  color: #008d00;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.edit-btn-cancel {
+  background: #444;
+}
+
+.edit-btn-delete {
+  background: #e53935;
+}
+
+.edit-btn-save {
+  background: #4caf50;
+  font-weight: bold;
+}
+
+.edit-status-msg {
+  margin-top: 10px;
+  font-size: 13px;
+  text-align: center;
+}
+
+.login-modal {
+  max-width: 340px;
+  width: 90%;
+}
+
+.login-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+}
+
+.login-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.login-field-label {
+  color: #ccc;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.login-input {
+  background: #1a2535;
+  border: 1px solid #2e4a6e;
+  border-radius: 6px;
+  color: #e0eaf8;
+  font-size: 14px;
+  padding: 8px 12px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.login-input:focus {
+  border-color: #4a9eff;
+}
+
+.login-error-msg {
+  color: #ff4d4f;
+  font-size: 13px;
+  min-height: 18px;
+  text-align: center;
+}
+
+.login-btn-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.login-password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.login-password-wrap .login-input {
+  width: 100%;
+  padding-right: 40px;
+  box-sizing: border-box;
+}
+
+.login-toggle-eye {
+  position: absolute;
+  right: 10px;
+  cursor: pointer;
+  color: #8a9bb0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.2s;
+  line-height: 0;
+}
+
+.login-toggle-eye:hover {
+  color: #4a9eff;
+}
+
+.login-toggle-eye svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  fill: none;
+}
+
+.login-toggle-eye .icon-eye-off {
+  display: none;
+}
+
+.login-toggle-eye.showing .icon-eye {
+  display: none;
+}
+
+.login-toggle-eye.showing .icon-eye-off {
+  display: block;
+}
+
+.map-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, .6);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 100000;
+}
+
+.map-overlay.active {
+  display: flex;
+}
+
+.map-box {
+  width: 92vw;
+  height: 88vh;
+  background: #1e1e1e;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.map-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 16px;
+  color: #fff;
+  border-bottom: 1px solid #444;
+}
+
+.map-header a {
+  color: #4da3ff;
+  margin-right: 16px;
+  font-size: 14px;
+}
+
+.map-frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #fff;
+}
+
+/* ── Nút lọc camera trong popup (Ngoại tuyến / Bị che) ── */
+.camera-filter-bar {
+  display: flex;
+  gap: 10px;
+  margin: 10px 0;
+}
+
+.btn-filter {
+  padding: 6px 18px;
+  border-radius: 6px;
+  cursor: pointer;
+  border: 1px solid #555;
+  background: transparent;
+  color: #ccc;
+}
+
+.btn-filter:hover {
+  border-color: #ff4d4f;
+  color: #fff;
+}
+
+/* Nút đang chọn: màu đỏ (cả Ngoại tuyến lẫn Bị che) */
+.btn-filter.active,
+#btn-filter-offline.active,
+#btn-filter-covered.active {
+  background: #ff4d4f !important;
+  border-color: #ff4d4f !important;
+  color: #fff !important;
+}
+
+.btn-filter .filter-count {
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 4px;
+  background: rgba(255, 77, 79, 0.2);
+  color: #ff4d4f;
+  font-weight: bold;
+}
+
+.btn-filter.active .filter-count {
+  background: rgba(255, 255, 255, 0.25);
+  color: #fff;
+}
+/* Có lỗi => đỏ */
+.card-camera .circle.rotated::before,
+.card-camera .circle.black::before,
+.card-camera .circle.white::before {
+    background: radial-gradient(circle at 35% 35%, #e83333, #991111);
+    --ring: rgba(220,50,50,.55);
+}
+/* = 0 thì xanh */
+.card-camera .circle.rotated.is-zero::before,
+.card-camera .circle.black.is-zero::before,
+.card-camera .circle.white.is-zero::before,
+.card-camera .circle.abnormal.is-zero::before,
+.card-camera .circle.covered.is-zero::before,
+.card-camera .circle.exception.is-zero::before {
+    background: radial-gradient(circle at 35% 35%, #33aa33, #116611) !important;
+}
+.card-camera .circle.rotated:not(.is-zero)::before,
+.card-camera .circle.black:not(.is-zero)::before,
+.card-camera .circle.white:not(.is-zero)::before {
+    animation: cam-ring 2s infinite;
+}
+.card-camera .circle.rotated.is-zero,
+.card-camera .circle.black.is-zero,
+.card-camera .circle.white.is-zero {
+    pointer-events: none;
+    cursor: default;
+}
+
+.card-camera .circle.rotated:not(.is-zero),
+.card-camera .circle.black:not(.is-zero),
+.card-camera .circle.white:not(.is-zero) {
+    cursor: pointer;
+}
+.btn-map-pin {
+  background: #1e6fd9;
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  padding: 3px 8px;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+}
+.btn-map-pin:hover { background: #1a5bb0; }
+
+.card-camera {
+  --cam-w: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><g transform='translate(12 12) scale(.6) translate(-12 -12)'><path fill='white' d='M17 10.5V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3.5l5 4v-11l-5 4z'/></g></svg>");
+  --cam-d: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><g transform='translate(12 12) scale(.6) translate(-12 -12)'><path fill='%231f2d3d' d='M17 10.5V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3.5l5 4v-11l-5 4z'/></g></svg>");
+  --fx-none: linear-gradient(transparent, transparent);
+  /* gạch chéo (ngoại tuyến) */
+  --fx-off: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><line x1='16' y1='4' x2='4' y2='16' stroke='%237a0f08' stroke-width='3.4' stroke-linecap='round'/><line x1='16' y1='4' x2='4' y2='16' stroke='white' stroke-width='1.8' stroke-linecap='round'/></svg>");
+  /* 3 dấu ngã (bị che) */
+  --fx-cov: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><g stroke-linecap='round'><line x1='17' y1='1.5' x2='3' y2='18.5' stroke='black' stroke-opacity='.45' stroke-width='2.6'/><line x1='17' y1='1.5' x2='3' y2='18.5' stroke='white' stroke-width='1.3'/><line x1='10' y1='4.5' x2='4' y2='12' stroke='black' stroke-opacity='.45' stroke-width='2.6'/><line x1='10' y1='4.5' x2='4' y2='12' stroke='white' stroke-width='1.3'/><line x1='16' y1='8' x2='10' y2='15.5' stroke='black' stroke-opacity='.45' stroke-width='2.6'/><line x1='16' y1='8' x2='10' y2='15.5' stroke='white' stroke-width='1.3'/></g></svg>");  /* mũi tên cong (bị xoay lệch) */
+  --fx-rot: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><path d='M5.5,15.5 Q10,19.5 14.5,15.5' fill='none' stroke='black' stroke-opacity='.45' stroke-width='2.6' stroke-linecap='round'/><path d='M5.5,15.5 Q10,19.5 14.5,15.5' fill='none' stroke='white' stroke-width='1.4' stroke-linecap='round'/><polygon points='15.8,14.2 14.6,17.6 12.4,15.4' fill='white' stroke='black' stroke-opacity='.45' stroke-linejoin='round'/></svg>");
+}
+
+/* Khung icon (thay cho hình tròn 25px) */
+.card-camera .circle-wrap .circle::before {
+  width: 25px !important;
+  height: 25px !important;
+  border-radius: 50%;
+  background-repeat: no-repeat !important;
+  background-position: center !important;
+  background-size: 100% 100%, 100% 100% !important;
+}
+
+/* --- Có lỗi: màu + icon + vòng đỏ ngoài giống layout --- */
+.card-camera .circle-wrap .circle.abnormal::before {
+  background-image: var(--fx-off), var(--cam-w) !important;
+  background-color: #d93025 !important;
+  outline: 2px solid #d93025; outline-offset: 2px;
+}
+.card-camera .circle-wrap .circle.covered::before {
+  background-image: var(--fx-cov), var(--cam-w) !important;
+  background-color: #1e9e57 !important;
+  outline: 2px solid #d93025; outline-offset: 2px;
+}
+.card-camera .circle-wrap .circle.rotated::before {
+  background-image: var(--fx-rot), var(--cam-w) !important;
+  background-color: #1e9e57 !important;
+  outline: 2px solid #d93025; outline-offset: 2px;
+}
+.card-camera .circle-wrap .circle.black::before {
+  background-image: var(--fx-none), var(--cam-w) !important;
+  background-color: #000 !important;
+  outline: 2px solid #d93025; outline-offset: 2px;
+}
+.card-camera .circle-wrap .circle.white::before {
+  background-image: var(--fx-none), var(--cam-d) !important;
+  background-color: #fff !important;
+  outline: 2px solid #d93025; outline-offset: 2px;
+}
+
+/* Ngoại lệ: vàng như "Hải quan" */
+.card-camera .circle-wrap .circle.exception::before {
+  background-image: var(--fx-none), var(--cam-w) !important;
+  background-color: #f5c400 !important;
+}
+/* Bình thường: xanh */
+.card-camera .circle-wrap .circle.normal::before {
+  background-image: var(--fx-none), var(--cam-w) !important;
+  background-color: #1e9e57 !important;
+}
+
+/* ===== 5 ô lỗi: icon luôn giống chú thích, kể cả khi = 0 ===== */
+.card-camera .circle.abnormal::before,
+.card-camera .circle.covered::before,
+.card-camera .circle.rotated::before,
+.card-camera .circle.black::before,
+.card-camera .circle.white::before {
+  outline: 2px solid #d93025 !important;
+  outline-offset: 2px;
+}
+
+/* Giữ đúng nền + icon khi is-zero (thắng các rule is-zero cũ) */
+.card-camera .circle-wrap .circle.abnormal.is-zero::before {
+  background-image: var(--fx-off), var(--cam-w) !important;
+  background-color: #d93025 !important;
+}
+.card-camera .circle-wrap .circle.covered.is-zero::before {
+  background-image: var(--fx-cov), var(--cam-w) !important;
+  background-color: #1e9e57 !important;
+}
+.card-camera .circle-wrap .circle.rotated.is-zero::before {
+  background-image: var(--fx-rot), var(--cam-w) !important;
+  background-color: #1e9e57 !important;
+}
+.card-camera .circle-wrap .circle.black.is-zero::before {
+  background-image: var(--fx-none), var(--cam-w) !important;
+  background-color: #000 !important;
+}
+.card-camera .circle-wrap .circle.white.is-zero::before {
+  background-image: var(--fx-none), var(--cam-d) !important;
+  background-color: #fff !important;
+}
+
+/* Ngoại lệ / Bình thường: không vòng đỏ */
+.card-camera .circle.exception::before,
+.card-camera .circle.normal::before { outline: none !important; }
+.card-camera .circle-wrap .circle.exception.is-zero::before {
+  background-image: var(--fx-none), var(--cam-w) !important;
+  background-color: #f5c400 !important;
+}
+
+/* Có dữ liệu (> 0): số màu đỏ. = 0: số giữ màu trắng */
+.card-camera .circle.abnormal:not(.is-zero),
+.card-camera .circle.covered:not(.is-zero),
+.card-camera .circle.rotated:not(.is-zero),
+.card-camera .circle.black:not(.is-zero),
+.card-camera .circle.white:not(.is-zero) {
+  color: #ff4d4f !important;
+}
+.card-camera .circle.is-zero { color: #fff; }
+
+.card-camera .circle-wrap .circle.abnormal::before,
+.card-camera .circle-wrap .circle.black::before,
+.card-camera .circle-wrap .circle.white::before,
+.card-camera .circle-wrap .circle.abnormal.is-zero::before,
+.card-camera .circle-wrap .circle.black.is-zero::before,
+.card-camera .circle-wrap .circle.white.is-zero::before {
+  background-size: 100% 100%, 100% 100% !important;
+}
+
+
+/* ===== Ô "Lỗi hình ảnh" (picture_error): camera trắng + ảnh xám có vết nứt, nền xanh, vòng đỏ ngoài ===== */
+.card-camera {
+  --cam-pe: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><g transform='translate(12 12) scale(.72) translate(-12 -12)'><path fill='white' d='M17 10.5V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3.5l5 4v-11l-5 4z'/><rect x='4' y='7' width='11' height='10' rx='1' fill='%238a94a6'/><circle cx='6.8' cy='9.8' r='1' fill='%23e5e7eb'/><path d='M4 17 L7.6 12.6 L9.6 15 L11.4 13 L15 17 Z' fill='%23e5e7eb'/><polyline points='12,7 9.8,10.4 11.4,11.8 8.8,14.4 10.4,15.4 9,17' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'/><polyline points='12,7 9.8,10.4 11.4,11.8 8.8,14.4 10.4,15.4 9,17' fill='none' stroke='%234b5563' stroke-width='.9' stroke-linejoin='round' stroke-linecap='round'/></g></svg>");
+}
+.card-camera .circle-wrap .circle.picerr::before,
+.card-camera .circle-wrap .circle.picerr.is-zero::before {
+  background-image: var(--cam-pe) !important;
+  background-color: #1e9e57 !important;
+  background-size: 100% 100% !important;
+  outline: 2px solid #d93025 !important;
+  outline-offset: 2px;
+}
+/* > 0: nháy vòng đỏ, số đỏ, click được */
+.card-camera .circle.picerr:not(.is-zero)::before {
+  --ring: rgba(220, 50, 50, .55);
+  animation: cam-ring 2s infinite;
+}
+.card-camera .circle.picerr:not(.is-zero) { color: #ff4d4f !important; cursor: pointer; }
+/* = 0: không nháy, không click, số trắng */
+.card-camera .circle.picerr.is-zero { color: #fff; pointer-events: none; cursor: default; }
+
+.circle.normal {
+    cursor: pointer;
+    transition: all 0.25s ease;
+}
+
+.circle.normal:hover {
+    transform: scale(1.15);
+    box-shadow: 0 0 12px rgba(76, 175, 80, 0.6);
+    filter: brightness(1.15);
+}

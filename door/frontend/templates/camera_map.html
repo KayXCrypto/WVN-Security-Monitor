@@ -1,0 +1,1165 @@
+{% extends 'base.html' %}
+{% block breadcrumb %}{{ _('Camera Map') }}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/camera_map_doors.css') }}?v=7">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/camera_map_alarms.css') }}?v=5">
+<style>
+  .cmap-shell { padding-top: 8px; }
+  .cmap-bar { display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; margin: 0 0 8px; min-height: 36px; }
+  .cmap-bar-left { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; }
+  .cmap-bar-right { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+  .cmap-sel-wrap { position: relative; display: inline-flex; align-items: center; flex: 0 1 268px; min-width: 170px; }
+  .cmap-sel-wrap > i { position: absolute; left: 10px; font-size: 12px; color: var(--blue); pointer-events: none; }
+  .cmap-bar select, .cmap-bar input[type=text] { height: 34px; border: 1px solid var(--border); border-radius: 8px;
+    padding: 0 10px; font-size: 13px; background: var(--white); color: var(--text); transition: border-color .15s, box-shadow .15s; }
+  .cmap-bar select { width: 100%; padding-left: 30px; padding-right: 26px; font-weight: 600; cursor: pointer; }
+  .cmap-bar select:focus, .cmap-bar input[type=text]:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 2px rgba(2,117,184,.14); }
+  .cmap-btn { height: 34px; background: var(--blue); color: #fff; border: 0; border-radius: 8px; padding: 0 12px;
+    font-weight: 600; cursor: pointer; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; transition: background .15s, border-color .15s, color .15s; }
+  .cmap-btn.sec { background: var(--white); color: var(--text); border: 1px solid var(--border); }
+  .cmap-btn.sec:hover:not(:disabled) { background: #f6f8fa; border-color: #c5cdd8; }
+  .cmap-btn.on { background: #fff4d6; color: #7a5a00; border: 1px solid #e0b84a; }
+  .cmap-btn.danger { background: var(--white); color: #c0392b; border: 1px solid #c0392b; }
+  .cmap-btn:disabled { opacity: .5; cursor: default; }
+  .cmap-btn.cmap-icon-btn { width: 34px; padding: 0; justify-content: center; }
+  .cmap-btn .cmap-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px;
+    padding: 0 5px; border-radius: 999px; background: #eef2f7; color: var(--text-muted); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .cmap-btn .cmap-chev { font-size: 10px; opacity: .65; margin-left: 1px; transition: transform .16s ease; }
+  .cmap-btn[aria-expanded="true"] { border-color: var(--blue); color: var(--blue); }
+  .cmap-btn[aria-expanded="true"] .cmap-badge { background: rgba(2,117,184,.12); color: var(--blue); }
+  .cmap-btn[aria-expanded="true"] .cmap-chev { transform: rotate(180deg); }
+
+  /* Popovers attached to topbar controls (Layers & View, More actions) */
+  .cmap-pop-wrap { position: relative; }
+  .cmap-popover { position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; display: none;
+    background: var(--white); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, .14); padding: 6px; min-width: 220px; color: var(--text); }
+  .cmap-popover.open { display: block; }
+  .cmap-layers-pop { width: 276px; padding: 8px; }
+  .cmap-more-pop { width: 214px; }
+  .cmap-pop-sec { font-size: 11px; font-weight: 700; color: var(--text-muted); padding: 4px 8px 6px; display: flex; align-items: center; justify-content: space-between; }
+  .cmap-pop-sep { height: 1px; background: #edf0f5; margin: 6px 2px; }
+  .cmap-pop-item { width: 100%; border: 0; background: transparent; color: var(--text); font-size: 12.5px; font-weight: 500;
+    padding: 7px 9px; border-radius: 7px; cursor: pointer; display: flex; align-items: center; gap: 9px; text-align: left; }
+  .cmap-pop-item:hover:not(:disabled) { background: #f3f6fa; }
+  .cmap-pop-item:disabled { opacity: .45; cursor: default; }
+  .cmap-pop-item i { width: 14px; text-align: center; color: var(--text-muted); font-size: 12px; }
+
+  /* Layer & Display toggle rows inside Layers popover */
+  .cmap-lrow { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; cursor: pointer;
+    border: 0; background: transparent; width: 100%; text-align: left; color: var(--text); font-size: 12.5px; transition: background .12s; }
+  .cmap-lrow:hover { background: #f3f6fa; }
+  .cmap-lrow .ico { width: 24px; height: 24px; border-radius: 6px; background: #f1f4f8; color: var(--text-muted);
+    display: inline-flex; align-items: center; justify-content: center; font-size: 11px; flex-shrink: 0; }
+  .cmap-lrow.on .ico { background: rgba(2,117,184,.11); color: var(--blue); }
+  .cmap-lrow .lbl { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cmap-lrow .cnt { font-size: 11px; font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums;
+    background: #f1f4f8; padding: 1px 6px; border-radius: 999px; }
+  .cmap-lrow .gear { width: 24px; height: 24px; border: 0; background: transparent; color: var(--text-muted); border-radius: 6px;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+  .cmap-lrow .gear:hover { background: #e6ecf4; color: var(--text); }
+  .cmap-sw { position: relative; width: 32px; height: 18px; border-radius: 999px; background: #cbd5e1; flex-shrink: 0; transition: background .16s ease; }
+  .cmap-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.22); transition: transform .16s ease; }
+  .cmap-lrow.on .cmap-sw { background: var(--blue); }
+  .cmap-lrow.on .cmap-sw::after { transform: translateX(14px); }
+
+  .cmap-find { position: relative; flex: 1; max-width: 340px; min-width: 170px; }
+  .cmap-find input { width: 100%; padding-left: 30px !important; padding-right: 28px !important; }
+  .cmap-find > .fa-magnifying-glass { position: absolute; left: 10px; top: 11px; font-size: 12px; color: var(--text-muted); pointer-events: none; }
+  .cmap-find-clr { position: absolute; right: 6px; top: 6px; width: 22px; height: 22px; border: 0; background: transparent;
+    color: var(--text-muted); border-radius: 50%; cursor: pointer; display: none; align-items: center; justify-content: center; font-size: 11px; }
+  .cmap-find-clr.show { display: inline-flex; }
+  .cmap-find-clr:hover { background: #eef2f6; color: var(--text); }
+  .cmap-find-results { position: absolute; top: 38px; left: 0; width: 380px; max-width: calc(100vw - 40px); max-height: 360px; overflow-y: auto; z-index: 42;
+    background: var(--white); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(20,40,80,.14); display: none; }
+  .cmap-find-results.open { display: block; }
+  .cmap-find-row { padding: 7px 10px; cursor: pointer; font-size: 12px; border-bottom: 1px solid #eef1f5; display: flex; gap: 8px; align-items: center; }
+  .cmap-find-row:hover { background: var(--blue-light, #e8f2fa); }
+  .cmap-find-row .sub { color: var(--text-muted); font-size: 11px; }
+  .cmap-find-empty { padding: 10px; font-size: 12px; color: var(--text-muted); }
+
+  .cmap-main { display: flex; gap: 10px; align-items: stretch; }
+  .cmap-side { width: 290px; flex: 0 0 290px; display: none; flex-direction: column; gap: 8px;
+    border: 1px solid var(--border); border-radius: 10px; background: var(--white); padding: 10px; height: calc(100vh - 168px); min-height: 480px; }
+  .cmap-editing .cmap-side { display: flex; }
+  .cmap-side h4 { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); margin: 0; }
+  .cmap-side input[type=text] { height: 32px; border: 1px solid var(--border); border-radius: 8px; padding: 0 10px; font-size: 12px; width: 100%; }
+  .cmap-side label.chk { font-size: 12px; color: var(--text-muted); display: flex; gap: 6px; align-items: center; margin: 0; }
+  .cmap-help { font-size: 11px; color: var(--text-muted); line-height: 1.45; }
+  .cmap-list { flex: 1; overflow-y: auto; border-top: 1px solid #eef1f5; }
+  .cmap-cam { padding: 6px 4px; border-bottom: 1px solid #eef1f5; font-size: 12px; cursor: grab; display: flex; gap: 8px; align-items: center; user-select: none; }
+  .cmap-cam:hover { background: #f6f9fc; }
+  .cmap-cam .nm { font-weight: 600; color: var(--text); }
+  .cmap-cam .sub { color: var(--text-muted); font-size: 11px; }
+  .cmap-cam .placed { color: var(--blue); font-size: 10px; font-weight: 700; }
+
+  .cmap-dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 9px; display: inline-block; }
+  .st-online { --st: #1e9e57; } .st-offline { --st: #d93025; } .st-warning { --st: #7e57c2; }
+  /* customs recorder, online: yellow, clearly apart from the amber picture-warning ring and the purple "Unknown" */
+  .st-customs { --st: #ffd60a; } .st-missing { --st: #8a94a6; }
+  .cmap-dot { background: var(--st, #8a94a6); }
+
+  .cmap-viewport { position: relative; flex: 1; overflow: hidden; border: 1px solid var(--border); border-radius: 10px;
+    background: #eef1f5; height: calc(100vh - 168px); min-height: 480px; cursor: grab; touch-action: none; }
+  .cmap-cams-off #cmap-pins, .cmap-cams-off #cmap-cones, .cmap-cams-off #cmap-handle { display: none !important; }
+  /* Click-to-Filter spotlight: highlight matching pins/cones/doors, gently dim everything else */
+  .cmap-viewport.is-filtered .cmap-pin:not(.is-match) { opacity: .14; pointer-events: none; }
+  .cmap-viewport.is-filtered .cmap-cone:not(.is-match) { opacity: .05; }
+  .cmap-viewport.is-filtered .cmap-door-pin:not(.is-match) { opacity: .14; pointer-events: none; }
+  .cmap-viewport.is-filtered .cmap-door-links .dl-line:not(.active) { opacity: .12; }
+  .cmap-viewport.panning { cursor: grabbing; }
+  .cmap-viewport.drop-ok { outline: 3px dashed var(--blue); outline-offset: -3px; }
+  .cmap-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; --inv: 1; }
+  .cmap-stage img.cmap-plan { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; background: #fff; }
+  .cmap-bw .cmap-stage img.cmap-plan { filter: grayscale(1); }
+  .cmap-stage svg.cmap-cones { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  .cmap-cone { fill: var(--st); fill-opacity: .16; stroke: var(--st); stroke-opacity: .55; }
+  .cmap-cone.sel { fill-opacity: .26; stroke-opacity: .9; }
+  .cmap-axis { stroke: var(--st); stroke-opacity: .7; stroke-dasharray: 4 3; }
+
+  .cmap-pin { position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%;
+    background: var(--st); color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35);
+    display: flex; align-items: center; justify-content: center; font-size: 10px; cursor: pointer;
+    transform: scale(var(--inv)); transform-origin: 50% 50%; z-index: 2; }
+  .cmap-pin.sel { box-shadow: 0 0 0 3px var(--blue), 0 1px 4px rgba(0,0,0,.35); z-index: 4; }
+  .cmap-pin.byip { border-style: dashed; }
+  .cmap-pin.st-customs { color: #5c4600; }
+  .cmap-pin .hq { display: none; position: absolute; left: -9px; bottom: -8px; padding: 0 3px; border-radius: 4px;
+    background: #ffd60a; color: #5c4600; border: 1px solid #fff; font: 800 8px/12px sans-serif; letter-spacing: .3px;
+    box-shadow: 0 0 0 1px rgba(0,0,0,.35); pointer-events: none; }
+  .cmap-pin.customs .hq { display: block; }
+  .st-planned { --st: #5b6b82; }
+  .cmap-pin.planned { background: #fff; color: var(--st); border: 2px dashed var(--st); }
+  .cmap-pin.drop-target { box-shadow: 0 0 0 4px #1e9e57, 0 1px 4px rgba(0,0,0,.35); z-index: 4; }
+  .cmap-cone.planned { fill-opacity: .07; stroke-dasharray: 6 4; }
+  .cmap-chip { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border: 1px dashed #5b6b82; border-radius: 8px;
+    font-size: 12px; font-weight: 600; color: #3d4b60; cursor: grab; user-select: none; background: #f6f8fb; }
+  .cmap-chip i { color: #5b6b82; }
+  .cmap-assign-list { max-height: 50vh; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; margin-top: 8px; }
+  .cmap-cam.pick { cursor: pointer; }
+  .cmap-pin .lbl { position: absolute; top: 24px; left: 50%; transform: translateX(-50%); white-space: nowrap;
+    font-size: 10px; font-weight: 600; color: #1f2d3d; background: rgba(255,255,255,.88); border-radius: 4px; padding: 0 4px; display: none; pointer-events: none; }
+  .cmap-labels .cmap-pin .lbl, .cmap-pin:hover .lbl { display: block; }
+  .cmap-editing .cmap-pin { cursor: move; }
+  /* Camera Health: a problem in the picture (black, covered, frozen, lost) rings the pin red, a
+     weaker one (blurred, view changed) amber, with a badge, whatever the online colour */
+  .cmap-pin.hl-bad { box-shadow: 0 0 0 3px #d93025, 0 1px 4px rgba(0,0,0,.35); z-index: 3; }
+  .cmap-pin.hl-warn { box-shadow: 0 0 0 3px #e69b00, 0 1px 4px rgba(0,0,0,.35); z-index: 3; }
+  .cmap-pin.hl-bad::before, .cmap-pin.hl-warn::before { content: "!"; position: absolute; top: -7px; right: -7px;
+    width: 13px; height: 13px; border-radius: 50%; color: #fff; font: 700 9px/13px sans-serif; text-align: center;
+    border: 1px solid #fff; }
+  .cmap-pin.hl-bad::before { background: #d93025; }
+  .cmap-pin.hl-warn::before { background: #e69b00; }
+  .cmap-health-btn { border: 1px solid #f3b4ae; background: rgba(255,241,240,.94); color: #a3271c; border-radius: 999px;
+    padding: 5px 11px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    backdrop-filter: blur(8px); box-shadow: 0 3px 10px rgba(15,23,42,.1); transition: background .14s; }
+  .cmap-health-btn:hover { background: #ffe4e2; }
+  .cmap-health-btn[hidden] { display: none; }
+  #cmap-card-health.bad { color: #a3271c; font-weight: 600; }
+  #cmap-card-health.warn { color: #92400e; font-weight: 600; }
+  .cmap-pin.pulse::after { content: ""; position: absolute; inset: -10px; border-radius: 50%; border: 3px solid var(--st);
+    animation: cmapPulse 1s ease-out 4; }
+  @keyframes cmapPulse { from { transform: scale(.5); opacity: 1; } to { transform: scale(1.8); opacity: 0; } }
+  .cmap-handle { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #fff;
+    border: 3px solid var(--blue); cursor: crosshair; transform: scale(var(--inv)); z-index: 5; display: none; }
+  .cmap-editing .cmap-handle.show { display: block; }
+
+  /* Floating Actionable Alert HUD (top-left; shifts cleanly under #cr-tools in Edit mode) */
+  .cmap-hud-alerts { position: absolute; left: 12px; top: 12px; z-index: 11; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    pointer-events: none; max-width: calc(100% - 24px); transition: top .16s ease; }
+  .cmap-hud-alerts > * { pointer-events: auto; }
+  .cmap-editing .cmap-hud-alerts { top: 56px; }
+
+  /* Unified frosted Zoom pill (bottom-right) */
+  .cmap-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; z-index: 10;
+    background: rgba(255,255,255,.92); backdrop-filter: blur(10px); border: 1px solid var(--border);
+    border-radius: 9px; overflow: hidden; box-shadow: 0 4px 14px rgba(15,23,42,.1); }
+  .cmap-zoom button { width: 34px; height: 32px; border: 0; border-bottom: 1px solid #e6ebf2; background: transparent;
+    cursor: pointer; color: var(--text); font-size: 12px; display: flex; align-items: center; justify-content: center; transition: background .12s; }
+  .cmap-zoom button:last-child { border-bottom: 0; }
+  .cmap-zoom button:hover { background: rgba(2,117,184,.09); color: var(--blue); }
+
+  /* Floating Legend & Click-to-Filter Dock (bottom-left) */
+  .cmap-legend-dock { position: absolute; left: 12px; bottom: 12px; z-index: 13; display: flex; align-items: center; gap: 8px;
+    flex-wrap: wrap; max-width: calc(100% - 70px); cursor: default; }
+  .cmap-legend-bar { display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 6px 0 8px;
+    background: rgba(255,255,255,.93); backdrop-filter: blur(10px); border: 1px solid var(--border);
+    border-radius: 9px; box-shadow: 0 4px 14px rgba(15,23,42,.1); }
+  .cmap-leg-sum { display: inline-flex; align-items: center; gap: 3px; }
+  .cmap-sum-pill { border: 0; background: transparent; border-radius: 6px; padding: 4px 7px; font-size: 12px; font-weight: 600;
+    color: var(--text); display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-variant-numeric: tabular-nums; transition: background .12s; }
+  .cmap-sum-pill:hover { background: rgba(15,23,42,.06); }
+  .cmap-sum-pill.is-active { background: rgba(2,117,184,.12); color: var(--blue); }
+  .cmap-leg-div { width: 1px; height: 18px; background: var(--border); margin: 0 3px; }
+  .cmap-leg-div[hidden] { display: none; }
+  .cmap-leg-btn { border: 0; background: transparent; color: var(--text); border-radius: 6px; height: 28px; padding: 0 8px;
+    font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; transition: background .12s, color .12s; }
+  .cmap-leg-btn:hover { background: rgba(15,23,42,.06); }
+  .cmap-leg-btn[aria-expanded="true"] { background: rgba(2,117,184,.12); color: var(--blue); }
+  .cmap-leg-btn .cmap-chev { font-size: 10px; opacity: .7; transition: transform .16s ease; }
+  .cmap-leg-btn[aria-expanded="true"] .cmap-chev { transform: rotate(180deg); }
+
+  .cmap-filter-chip { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 6px 0 11px;
+    border-radius: 999px; background: var(--blue); color: #fff; font-size: 12px; font-weight: 600;
+    box-shadow: 0 4px 14px rgba(2,117,184,.28); }
+  .cmap-filter-chip[hidden] { display: none; }
+  .cmap-filter-chip button { width: 22px; height: 22px; border: 0; border-radius: 50%; background: rgba(255,255,255,.22);
+    color: #fff; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; }
+  .cmap-filter-chip button:hover { background: rgba(255,255,255,.36); }
+
+  /* Expanded Legend & Filter Popover */
+  .cmap-legend-pop { position: absolute; left: 0; bottom: calc(100% + 8px); width: 296px; max-height: min(74vh, 520px);
+    overflow: hidden; display: none; flex-direction: column; background: rgba(255,255,255,.97); backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: 11px; box-shadow: 0 12px 34px rgba(15,23,42,.16); z-index: 14; }
+  .cmap-legend-pop.open { display: flex; }
+  .cmap-leg-hd { padding: 9px 12px 7px; border-bottom: 1px solid #edf0f5; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; flex-shrink: 0; }
+  .cmap-leg-hd-title { font-size: 13px; font-weight: 700; color: var(--text); line-height: 1.25; }
+  .cmap-leg-hd-sub { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+  .cmap-leg-x { width: 24px; height: 24px; border: 0; background: transparent; color: var(--text-muted); border-radius: 6px;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .cmap-leg-x:hover { background: #eef2f6; color: var(--text); }
+  .cmap-leg-body { padding: 5px 8px 7px; overflow-y: auto; flex: 1; min-height: 0; }
+  .cmap-leg-grp { margin-bottom: 5px; }
+  .cmap-leg-grp:last-child { margin-bottom: 0; }
+  .cmap-leg-gtitle { font-size: 11px; font-weight: 700; color: var(--text-muted); padding: 3px 6px 2px; }
+  .cmap-leg-row { width: 100%; border: 1px solid transparent; background: transparent; border-radius: 7px; padding: 4px 7px;
+    display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12px; color: var(--text); text-align: left; transition: background .12s, border-color .12s; }
+  .cmap-leg-row:hover { background: #f3f6fa; }
+  .cmap-leg-row.is-zero { opacity: .48; }
+  .cmap-leg-row.is-active { background: rgba(2,117,184,.1); border-color: rgba(2,117,184,.38); color: var(--blue); font-weight: 600; opacity: 1; }
+  .cmap-leg-row .sw { width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .cmap-leg-row .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cmap-leg-row .cnt { font-size: 11px; font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums; min-width: 20px; text-align: right; }
+  .cmap-leg-row.is-active .cnt { color: var(--blue); }
+
+  /* Pin-accurate legend swatches */
+  .cmap-sw-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--st); box-shadow: 0 0 0 1.5px rgba(0,0,0,.12); display: inline-block; }
+  .cmap-sw-dot.planned { background: transparent; border: 2px dashed var(--st); box-shadow: none; }
+  .cmap-sw-ring { position: relative; width: 12px; height: 12px; border-radius: 50%; background: #fff; display: inline-block; }
+  .cmap-sw-ring.bad { border: 2.5px solid #d93025; }
+  .cmap-sw-ring.warn { border: 2.5px solid #e69b00; }
+  .cmap-sw-ring::after { content: "!"; position: absolute; top: -4px; right: -4px; width: 9px; height: 9px; border-radius: 50%;
+    color: #fff; font: 800 7px/9px sans-serif; text-align: center; }
+  .cmap-sw-ring.bad::after { background: #d93025; }
+  .cmap-sw-ring.warn::after { background: #e69b00; }
+
+  .cmap-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column;
+    gap: 8px; color: var(--text-muted); font-size: 14px; text-align: center; padding: 20px; }
+  .cmap-empty i { font-size: 34px; color: #b8c2d0; }
+
+  .cmap-card { position: absolute; left: 12px; bottom: 60px; width: 320px; background: var(--white); border: 1px solid var(--border);
+    border-radius: 10px; box-shadow: 0 8px 24px rgba(20,40,80,.14); padding: 12px 14px; z-index: 12; display: none; font-size: 12px; }
+  .cmap-card.open { display: block; }
+  .cmap-card .ttl { font-weight: 700; font-size: 14px; display: flex; gap: 8px; align-items: center; padding-right: 18px; }
+  .cmap-card .x { position: absolute; right: 10px; top: 8px; cursor: pointer; color: var(--text-muted); }
+  .cmap-card table { width: 100%; margin-top: 8px; }
+  .cmap-card td { padding: 2px 0; vertical-align: top; }
+  .cmap-card td:first-child { color: var(--text-muted); width: 90px; }
+  .cmap-card .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+  .cmap-card .warn { margin-top: 6px; color: #9a6b00; background: #fff6dc; border-radius: 6px; padding: 4px 8px; }
+  .cmap-aim { margin-top: 10px; border-top: 1px solid #eef1f5; padding-top: 8px; display: none; }
+  .cmap-editing .cmap-aim { display: block; }
+  .cmap-aim label { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 12px; color: var(--text-muted); }
+  .cmap-aim label span.v { width: 44px; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+  .cmap-aim input[type=range] { flex: 1; }
+  .cmap-aim-btns { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+
+  .cmap-tip { position: fixed; z-index: 10001; pointer-events: none; background: #1f2d3d; color: #fff; font-size: 11px;
+    border-radius: 6px; padding: 4px 8px; display: none; white-space: nowrap; }
+  .cmap-menu { position: fixed; z-index: 10002; background: var(--white); border: 1px solid var(--border); border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(20,40,80,.16); padding: 4px 0; min-width: 200px; display: none; font-size: 13px; }
+  .cmap-menu .it { padding: 7px 14px; cursor: pointer; display: flex; gap: 10px; align-items: center; color: var(--text); }
+  .cmap-menu .it:hover { background: var(--blue-light, #e8f2fa); }
+  .cmap-menu .it.danger { color: #c0392b; }
+  .cmap-menu .it i { width: 14px; color: var(--text-muted); }
+  .cmap-menu .it.danger i { color: #c0392b; }
+  .cmap-menu .hd { padding: 4px 14px 6px; font-size: 11px; color: var(--text-muted); border-bottom: 1px solid #eef1f5; margin-bottom: 4px;
+    max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .cmap-ov { position: fixed; inset: 0; background: rgba(10,15,25,.45); display: none; align-items: flex-start; justify-content: center;
+    z-index: 10000; overflow-y: auto; padding: 40px 16px; }
+  .cmap-ov.open { display: flex; }
+  .cmap-dlg { background: var(--white); border-radius: 12px; width: 560px; max-width: 100%; padding: 18px 20px; box-shadow: 0 16px 48px rgba(0,0,0,.25); }
+  .cmap-dlg h3 { font-size: 16px; font-weight: 700; margin: 0 0 12px; }
+  .cmap-dlg .fld { margin-bottom: 10px; }
+  .cmap-dlg .fld label { display: block; font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
+  .cmap-dlg .fld input[type=text], .cmap-dlg .fld input[type=number], .cmap-dlg .fld select {
+    width: 100%; height: 34px; border: 1px solid var(--border); border-radius: 8px; padding: 0 10px; font-size: 13px; }
+  .cmap-dlg .two { display: flex; gap: 10px; } .cmap-dlg .two > .fld { flex: 1; }
+  .cmap-dlg .hint { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+  .cmap-prev { margin-top: 8px; border: 1px solid var(--border); border-radius: 8px; background: #f6f8fb; min-height: 60px;
+    display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .cmap-prev img { max-width: 100%; max-height: 220px; display: block; }
+  .cmap-prev .msg { font-size: 12px; color: var(--text-muted); padding: 14px; }
+  .cmap-note { position: absolute; top: 10px; left: 50%; transform: translate(-50%, -8px); z-index: 20; max-width: 80%;
+    background: #1f2d3d; color: #fff; font-size: 12px; padding: 8px 14px; border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.2);
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
+  .cmap-note.show { opacity: 1; transform: translate(-50%, 0); }
+  .cmap-people { display: none; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 0 8px; font-size: 12px; color: var(--text-muted); }
+  .cmap-people.has { display: flex; }
+  .cmap-person { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px;
+    background: var(--white); border: 1px solid var(--border); color: var(--text); }
+  .cmap-person.edit { background: #fff4d6; border-color: #e0b84a; color: #7a5a00; font-weight: 600; }
+  .cmap-person .where { color: var(--text-muted); font-weight: 400; }
+  .cmap-rot { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+  .cmap-rot .cmap-btn { height: 30px; padding: 0 10px; }
+  .cmap-rot .v { min-width: 36px; color: var(--text); font-variant-numeric: tabular-nums; }
+  .cmap-rot .hint { font-weight: 400; margin: 0; }
+  .cmap-dlg .err { color: #c0392b; font-size: 12px; margin: 6px 0; min-height: 16px; }
+  .cmap-dlg .foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+  .cmap-dlg .foot .left { margin-right: auto; }
+  /* Regions: CAD-style painted areas (editors only). Everything is cr-/cmap-reg prefixed. */
+  .cmap-regions { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  .cmap-regions .cr-shape { pointer-events: visiblePainted; cursor: pointer; }
+  .cmap-regions .cr-shape.sel { stroke-dasharray: 8 4; stroke-opacity: 1; }
+  .cmap-regions .cr-spine { stroke: #1f2d3d; stroke-width: 1.5; stroke-dasharray: 6 4; pointer-events: none; }
+  .cmap-regions .cr-lbl { pointer-events: none; }
+  .cmap-regions text { font: 700 12px sans-serif; fill: #1f2d3d; paint-order: stroke; stroke: rgba(255,255,255,.92); stroke-width: 3px; stroke-linejoin: round; }
+  .cmap-regions text.cr-cnt { font-weight: 600; font-size: 11px; }
+  .cmap-regions .cr-vtx { fill: #fff; stroke: #0275b8; stroke-width: 2; pointer-events: auto; cursor: move; }
+  .cmap-viewport.cr-drawing { cursor: crosshair; }
+  .cr-ui { position: absolute; z-index: 12; background: var(--white); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 6px 20px rgba(15,23,42,.18); font-size: 12px; cursor: default; }
+  .cr-tools { display: none; left: 10px; top: 10px; padding: 4px; gap: 2px; align-items: center; flex-wrap: wrap; max-width: calc(100% - 64px); }
+  .cmap-editing .cr-tools { display: flex; }
+  .cr-tools button { width: 30px; height: 30px; border: 1px solid transparent; background: transparent; border-radius: 6px; cursor: pointer; color: var(--text); }
+  .cr-tools button:hover:not(:disabled) { background: var(--blue-light, #e8f2fa); }
+  .cr-tools button.on { background: var(--blue); color: #fff; }
+  .cr-tools button:disabled { opacity: .35; cursor: default; }
+  .cr-tools .sep { width: 1px; height: 22px; background: var(--border); margin: 0 4px; }
+  .cr-tools select { height: 28px; max-width: 120px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }
+  .cr-tools input[type=range] { width: 64px; }
+  .cr-layers { display: none; right: 12px; top: 12px; width: 300px; padding: 10px; }
+  .cr-layers.open { display: block; }
+  .cr-layers h4, .cr-panel h4 { margin: 0 0 8px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
+  .cr-layer { display: flex; gap: 6px; align-items: center; padding: 4px 0; border-bottom: 1px solid #eef1f5; }
+  .cr-layer .col { width: 26px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: none; }
+  .cr-layer .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; font-weight: 600; }
+  .cr-layer .nm small { color: var(--text-muted); font-weight: 400; }
+  .cr-layer .op { width: 56px; }
+  .cr-layer .del, .cr-x { background: none; border: 0; cursor: pointer; color: var(--text-muted); }
+  .cr-x { position: absolute; right: 10px; top: 8px; }
+  .cr-panel { display: none; right: 10px; bottom: 10px; width: 300px; max-height: calc(100% - 20px); overflow-y: auto; padding: 12px; }
+  .cr-panel.open { display: block; }
+  .cr-panel label { display: block; font-size: 11px; font-weight: 600; color: var(--text-muted); margin: 8px 0 3px; }
+  .cr-panel input[type=text], .cr-panel select, .cr-panel textarea { width: 100%; border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font-size: 12px; }
+  .cr-panel textarea { min-height: 70px; resize: vertical; font-family: inherit; }
+  .cr-panel .row { display: flex; gap: 6px; align-items: center; }
+  .cr-panel input[type=color] { width: 34px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: 4px; }
+  .cr-panel .cnt { font-size: 15px; font-weight: 700; margin-top: 10px; }
+  .cr-cams { max-height: 160px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; margin-top: 4px; }
+  .cr-cam { padding: 5px 8px; border-bottom: 1px solid #eef1f5; display: flex; gap: 8px; align-items: center; cursor: pointer; }
+  .cr-cam:hover { background: var(--blue-light, #e8f2fa); }
+  .cr-cam .nm { font-weight: 600; } .cr-cam .sub { color: var(--text-muted); font-size: 11px; }
+  .cr-panel .btns { display: flex; gap: 6px; margin-top: 10px; }
+
+  /* Dark mode overrides (Carbon Obsidian) for Camera Map workspace & floating controls */
+  html[data-theme="dark"] .cmap-btn.sec:hover:not(:disabled) { background: #1e2128; border-color: rgba(255,255,255,.16); }
+  html[data-theme="dark"] .cmap-btn.on {
+    background: rgba(255, 193, 7, 0.18); color: #fcd34d; border-color: rgba(255, 193, 7, 0.45);
+  }
+  html[data-theme="dark"] .cmap-btn.danger {
+    background: rgba(242, 73, 92, 0.14); color: #ff6b7a; border-color: rgba(242, 73, 92, 0.45);
+  }
+  html[data-theme="dark"] .cmap-btn .cmap-badge { background: #22262e; color: #b4bccd; }
+  html[data-theme="dark"] .cmap-btn[aria-expanded="true"] { border-color: #4f8ff7; color: #7bb0ff; }
+  html[data-theme="dark"] .cmap-btn[aria-expanded="true"] .cmap-badge { background: rgba(79,143,247,.2); color: #93bfff; }
+  html[data-theme="dark"] .cmap-popover {
+    background: #15171c; border-color: rgba(255,255,255,.12); box-shadow: 0 14px 36px rgba(0,0,0,.55); color: #e4e7f0;
+  }
+  html[data-theme="dark"] .cmap-pop-sep, html[data-theme="dark"] .cmap-leg-hd { border-color: rgba(255,255,255,.08); background: rgba(255,255,255,.08); }
+  html[data-theme="dark"] .cmap-leg-hd { background: transparent; }
+  html[data-theme="dark"] .cmap-pop-item:hover:not(:disabled),
+  html[data-theme="dark"] .cmap-lrow:hover,
+  html[data-theme="dark"] .cmap-leg-row:hover { background: rgba(255,255,255,.06); }
+  html[data-theme="dark"] .cmap-lrow .ico { background: #1e2128; color: #9aa3b8; }
+  html[data-theme="dark"] .cmap-lrow.on .ico { background: rgba(79,143,247,.18); color: #7bb0ff; }
+  html[data-theme="dark"] .cmap-lrow .cnt { background: #1e2128; color: #9aa3b8; }
+  html[data-theme="dark"] .cmap-lrow .gear:hover,
+  html[data-theme="dark"] .cmap-leg-x:hover,
+  html[data-theme="dark"] .cmap-find-clr:hover { background: rgba(255,255,255,.1); color: #fff; }
+  html[data-theme="dark"] .cmap-sw { background: #363b47; }
+  html[data-theme="dark"] .cmap-lrow.on .cmap-sw { background: #4f8ff7; }
+  html[data-theme="dark"] .cmap-zoom,
+  html[data-theme="dark"] .cmap-legend-bar {
+    background: rgba(21,23,28,.92); border-color: rgba(255,255,255,.12); box-shadow: 0 6px 20px rgba(0,0,0,.45);
+  }
+  html[data-theme="dark"] .cmap-zoom button { border-bottom-color: rgba(255,255,255,.08); color: #dde2ee; }
+  html[data-theme="dark"] .cmap-zoom button:hover { background: rgba(79,143,247,.16); color: #84b4ff; }
+  html[data-theme="dark"] .cmap-sum-pill, html[data-theme="dark"] .cmap-leg-btn { color: #dde2ee; }
+  html[data-theme="dark"] .cmap-sum-pill:hover, html[data-theme="dark"] .cmap-leg-btn:hover { background: rgba(255,255,255,.08); }
+  html[data-theme="dark"] .cmap-sum-pill.is-active,
+  html[data-theme="dark"] .cmap-leg-btn[aria-expanded="true"] { background: rgba(79,143,247,.2); color: #84b4ff; }
+  html[data-theme="dark"] .cmap-leg-div { background: rgba(255,255,255,.12); }
+  html[data-theme="dark"] .cmap-legend-pop {
+    background: rgba(21,23,28,.96); border-color: rgba(255,255,255,.12); box-shadow: 0 14px 38px rgba(0,0,0,.6);
+  }
+  html[data-theme="dark"] .cmap-leg-row { color: #dde2ee; }
+  html[data-theme="dark"] .cmap-leg-row.is-active { background: rgba(79,143,247,.18); border-color: rgba(79,143,247,.48); color: #84b4ff; }
+  html[data-theme="dark"] .cmap-leg-row.is-active .cnt { color: #84b4ff; }
+  html[data-theme="dark"] .cmap-sw-ring { background: #15171c; }
+  html[data-theme="dark"] .cmap-health-btn {
+    background: rgba(45, 20, 24, 0.92); border-color: rgba(242, 73, 92, 0.5); color: #ff7a88;
+  }
+  html[data-theme="dark"] .cmap-health-btn:hover { background: rgba(68, 24, 30, 0.96); }
+  html[data-theme="dark"] .cmap-card .warn,
+  html[data-theme="dark"] .cmap-person.edit {
+    background: rgba(255, 152, 48, 0.16); border-color: rgba(255, 152, 48, 0.4); color: #ffb347;
+  }
+  html[data-theme="dark"] .cmap-chip { background: #1a1d24; border-color: #4f586b; color: #d4dae8; }
+  html[data-theme="dark"] .cmap-chip i { color: #8c96ac; }
+  html[data-theme="dark"] .cmap-find-row,
+  html[data-theme="dark"] .cr-layer,
+  html[data-theme="dark"] .cr-cam { border-bottom-color: var(--gf-border); }
+  html[data-theme="dark"] .cmap-find-row:hover,
+  html[data-theme="dark"] .cr-cam:hover { background: rgba(61, 113, 217, 0.18); }
+  @media (max-width: 980px) {
+    .cmap-bar { flex-wrap: wrap; }
+    .cmap-sel-wrap { flex: 1 1 200px; }
+    .cmap-find { max-width: none; flex: 1 1 180px; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-shell cmap-shell" id="cmap-root">
+  <div class="cmap-bar">
+    <div class="cmap-bar-left">
+      <div class="cmap-sel-wrap">
+        <i class="fas fa-map-location-dot"></i>
+        <select id="cmap-select" aria-label="{{ _('Plan') }}">
+          {% if not maps %}<option value="">{{ _('No plans yet') }}</option>{% endif %}
+          {% for b in maps|groupby('building') %}
+          <optgroup label="{{ b.grouper or _('Other') }}">
+            {% for m in b.list %}
+            <option value="{{ m.id }}">{{ m.name }} ({{ m.pins }}{% if m.not_online %} · {{ m.not_online }} ⚠{% endif %}{% if m.planned %} · {{ _('%(n)s planned', n=m.planned) }}{% endif %})</option>
+            {% endfor %}
+          </optgroup>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="cmap-find">
+        <i class="fas fa-magnifying-glass"></i>
+        <input type="text" id="cmap-find" autocomplete="off" placeholder="{{ _('Find a camera or door: name, IP, reader') }}">
+        <button type="button" class="cmap-find-clr" id="cmap-find-clear" aria-label="{{ _('Clear') }}"><i class="fas fa-xmark"></i></button>
+        <div class="cmap-find-results" id="cmap-find-results"></div>
+      </div>
+    </div>
+
+    <div class="cmap-bar-right">
+      <div class="cmap-pop-wrap" id="cmap-layers-wrap">
+        <button type="button" class="cmap-btn sec" id="cmap-layers-toggle" aria-expanded="false" aria-haspopup="true" title="{{ _('Show or hide map layers and display options') }}">
+          <i class="fas fa-layer-group"></i>
+          <span>{{ _('Layers') }}</span>
+          <span class="cmap-badge" id="cmap-layers-badge"></span>
+          <i class="fas fa-chevron-down cmap-chev"></i>
+        </button>
+        <div class="cmap-popover cmap-layers-pop" id="cmap-layers-pop" role="dialog" aria-label="{{ _('Map layers') }}">
+          <div class="cmap-pop-sec"><span>{{ _('Map layers') }}</span></div>
+          <div id="cmap-layer-rows"></div>
+          <div class="cmap-pop-sep"></div>
+          <div class="cmap-pop-sec"><span>{{ _('Display') }}</span></div>
+          <button type="button" class="cmap-lrow" id="cmap-labels">
+            <span class="ico"><i class="fas fa-tag"></i></span>
+            <span class="lbl">{{ _('Show names') }}</span>
+            <span class="cmap-sw" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="cmap-lrow" id="cmap-bw">
+            <span class="ico"><i class="fas fa-circle-half-stroke"></i></span>
+            <span class="lbl">{{ _('Black & white plan') }}</span>
+            <span class="cmap-sw" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="cmap-lrow" id="cmap-alarm-autofocus">
+            <span class="ico"><i class="fas fa-crosshairs"></i></span>
+            <span class="lbl">{{ _('Auto-focus on alarm') }}</span>
+            <span class="cmap-sw" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="cmap-lrow" id="cmap-alarm-sound">
+            <span class="ico"><i class="fas fa-volume-high"></i></span>
+            <span class="lbl">{{ _('Alarm sound') }}</span>
+            <span class="cmap-sw" aria-hidden="true"></span>
+          </button>
+        </div>
+      </div>
+
+      {% if can_edit %}
+      <button type="button" class="cmap-btn sec" id="cmap-edit"><i class="fas fa-pen"></i> <span>{{ _('Edit mode') }}</span></button>
+      {% endif %}
+
+      <button type="button" class="cmap-btn sec" id="cmap-pdf" disabled title="{{ _('Download this plan as a PDF at full resolution, with every camera, its view cone and a list of details') }}"><i class="fas fa-file-pdf"></i> PDF</button>
+
+      {% if can_edit %}
+      <div class="cmap-pop-wrap" id="cmap-more-wrap">
+        <button type="button" class="cmap-btn sec cmap-icon-btn" id="cmap-more-btn" aria-expanded="false" aria-haspopup="true" title="{{ _('More actions') }}">
+          <i class="fas fa-ellipsis"></i>
+        </button>
+        <div class="cmap-popover cmap-more-pop" id="cmap-more-pop" role="menu">
+          <button type="button" class="cmap-pop-item" id="cmap-plan-edit" disabled><i class="fas fa-sliders"></i><span>{{ _('Plan settings') }}</span></button>
+          <button type="button" class="cmap-pop-item" id="cmap-plan-add"><i class="fas fa-upload"></i><span>{{ _('Add plan') }}</span></button>
+          <div class="cmap-pop-sep"></div>
+          <button type="button" class="cmap-pop-item" id="cmap-layers-btn"><i class="fas fa-draw-polygon"></i><span>{{ _('Manage region layers') }}</span></button>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="cmap-people" id="cmap-people" aria-live="polite"></div>
+
+  <div class="cmap-main">
+    {% if can_edit %}
+    <aside class="cmap-side">
+      <div class="cmap-side-tabs" role="tablist">
+        <button type="button" class="on" data-side-tab="cams"><i class="fas fa-video"></i> {{ _('Cameras') }}</button>
+        <button type="button" data-side-tab="doors"><i class="fas fa-door-closed"></i> {{ _('Doors') }} <span id="cmap-side-dcnt"></span></button>
+        <button type="button" data-side-tab="alarms"><i class="fas fa-bell"></i> {{ _('Alarms') }} <span id="cmap-side-acnt"></span></button>
+      </div>
+      <div class="cmap-side-pane on" id="cmap-side-cams">
+        <input type="text" id="cmap-cam-q" autocomplete="off" placeholder="{{ _('Search name, IP, serial, NVR') }}">
+        <label class="chk" style="margin-top:6px"><input type="checkbox" id="cmap-cam-unplaced" checked> {{ _('Only cameras not on a plan yet') }}</label>
+        <div class="cmap-help">{{ _('Drag a camera onto the plan. Drag a pin to move it; select it and drag the white handle to aim it. Right-click a pin for more.') }}</div>
+        <div class="cmap-chip" id="cmap-planned-chip" draggable="true" title="{{ _('Drag onto the plan, or right-click an empty spot of the plan') }}">
+          <i class="far fa-circle-dot"></i> {{ _('Planned position (no camera yet)') }}</div>
+        <div class="cmap-help">{{ _('When the camera is installed, drop it on its planned position, or right-click the position and choose “Assign camera”.') }}</div>
+        <div class="cmap-list" id="cmap-cam-list"></div>
+      </div>
+      <div class="cmap-side-pane" id="cmap-side-doors">
+        <input type="text" id="cmap-sdoor-q" autocomplete="off" placeholder="{{ _('Filter doors on this plan…') }}">
+        <label class="chk" style="margin-top:6px"><input type="checkbox" id="cmap-sdoor-alarm"> {{ _('Only doors with IP Alarm') }}</label>
+        <button type="button" class="cmap-btn" id="cmap-sdoor-add" style="width:100%;justify-content:center;margin:6px 0"><i class="fas fa-plus"></i> {{ _('Add door on plan') }}</button>
+        <div class="cmap-list" id="cmap-sdoor-list"></div>
+      </div>
+      <div class="cmap-side-pane" id="cmap-side-alarms">
+        <input type="text" id="cmap-salarm-q" autocomplete="off" placeholder="{{ _('Search alarm zone or panel…') }}">
+        <select id="cmap-salarm-panel" style="width:100%;height:30px;margin-top:6px;border:1px solid var(--border);border-radius:7px;padding:0 8px;font-size:12px;background:var(--white);color:var(--text)" aria-label="{{ _('Panel') }}">
+          <option value="">{{ _('All panels') }}</option>
+        </select>
+        <label class="chk" style="margin-top:6px"><input type="checkbox" id="cmap-salarm-unplaced" checked> {{ _('Only unplaced zones') }}</label>
+        <div class="cmap-help">{{ _('Click an unplaced zone, then click the plan to place it; or open a door to link its alarm zone.') }}</div>
+        <button type="button" class="cmap-btn sec" id="cmap-salarm-sync" style="width:100%;justify-content:center;margin:6px 0"><i class="fas fa-rotate"></i> {{ _('Sync panels & zones') }}</button>
+        <div class="cmap-list" id="cmap-salarm-list"></div>
+      </div>
+    </aside>
+    {% endif %}
+
+    <div class="cmap-viewport" id="cmap-viewport">
+      <div class="cmap-note" id="cmap-note" role="status" aria-live="polite"></div>
+      <div class="cmap-hud-alerts" id="cmap-hud-alerts">
+        <button type="button" class="cmap-alarm-btn" id="cmap-alarm-next" hidden></button>
+        <button type="button" class="cmap-alarm-mute" id="cmap-alarm-mute" hidden></button>
+        <button type="button" class="cmap-health-btn" id="cmap-health-next" hidden></button>
+      </div>
+      {% if can_edit %}
+      <div class="cr-ui cr-tools" id="cr-tools">
+        <button type="button" data-tool="select" title="{{ _('Select and edit regions: drag to move, drag the handles to reshape, double-click an edge to add a point, right-click a point to remove it') }}"><i class="fas fa-arrow-pointer"></i></button>
+        <button type="button" data-tool="polygon" title="{{ _('Polygon: click the corners; double-click or Enter to close') }}"><i class="fas fa-draw-polygon"></i></button>
+        <button type="button" data-tool="rect" title="{{ _('Rectangle: drag') }}"><i class="far fa-square"></i></button>
+        <button type="button" data-tool="circle" title="{{ _('Circle: drag out from the centre') }}"><i class="far fa-circle"></i></button>
+        <button type="button" data-tool="brush" title="{{ _('Freehand brush: drag along the area') }}"><i class="fas fa-paintbrush"></i></button>
+        <input type="range" id="cr-brush" min="2" max="60" value="10" title="{{ _('Brush width') }}">
+        <span class="sep"></span>
+        <select id="cr-active" title="{{ _('Layer for new regions') }}"></select>
+        <span class="sep"></span>
+        <button type="button" id="cr-dup" title="{{ _('Duplicate (Ctrl+D)') }}"><i class="far fa-clone"></i></button>
+        <button type="button" id="cr-del" title="{{ _('Delete region (Del)') }}"><i class="fas fa-trash"></i></button>
+        <button type="button" id="cr-undo" title="{{ _('Undo (Ctrl+Z)') }}"><i class="fas fa-rotate-left"></i></button>
+        <button type="button" id="cr-redo" title="{{ _('Redo (Ctrl+Y)') }}"><i class="fas fa-rotate-right"></i></button>
+        <button type="button" id="cr-snap" title="{{ _('Snap to the grid and to existing corners') }}"><i class="fas fa-magnet"></i></button>
+      </div>
+      <div class="cr-ui cr-layers" id="cr-layers">
+        <button type="button" class="cr-x" id="cr-layers-x" aria-label="{{ _('Close') }}"><i class="fas fa-xmark"></i></button>
+        <h4>{{ _('Layers') }}</h4>
+        <div id="cr-layer-list"></div>
+        <div class="cmap-aim-btns" style="margin-top:8px"><button type="button" class="cmap-btn" id="cr-layer-add"><i class="fas fa-plus"></i> {{ _('Add layer') }}</button></div>
+      </div>
+      <div class="cr-ui cr-panel" id="cr-panel">
+        <button type="button" class="cr-x" id="cr-panel-x" aria-label="{{ _('Close') }}"><i class="fas fa-xmark"></i></button>
+        <h4>{{ _('Region') }}</h4>
+        <label for="cr-name">{{ _('Name') }}</label>
+        <input type="text" id="cr-name" maxlength="120" autocomplete="off">
+        <label for="cr-layer">{{ _('Layer') }}</label>
+        <select id="cr-layer"></select>
+        <label for="cr-color">{{ _('Colour') }}</label>
+        <div class="row"><input type="color" id="cr-color"> <button type="button" class="cmap-btn sec" id="cr-color-clear">{{ _('Use layer colour') }}</button> <span id="cr-color-state" class="cmap-help"></span></div>
+        <div id="cr-width-row"><label for="cr-width">{{ _('Brush width') }}</label><input type="range" id="cr-width" min="1" max="200" value="10"></div>
+        <label for="cr-note">{{ _('Note') }}</label>
+        <textarea id="cr-note" maxlength="2000"></textarea>
+        <div class="cnt" id="cr-count"></div>
+        <div class="cr-cams" id="cr-cams"></div>
+        <div class="btns">
+          <button type="button" class="cmap-btn sec" id="cr-pdup"><i class="far fa-clone"></i> {{ _('Duplicate') }}</button>
+          <button type="button" class="cmap-btn danger" id="cr-pdel"><i class="fas fa-trash"></i> {{ _('Delete region') }}</button>
+        </div>
+      </div>
+      {% endif %}
+      <div class="cmap-stage" id="cmap-stage">
+        <img class="cmap-plan" id="cmap-plan" alt="">
+        <svg class="cmap-cones" id="cmap-cones" xmlns="http://www.w3.org/2000/svg"></svg>
+        <div id="cmap-pins"></div>
+        <div class="cmap-handle" id="cmap-handle" title="{{ _('Drag to aim the camera') }}"></div>
+      </div>
+      <div class="cmap-empty" id="cmap-empty">
+        <i class="fas fa-map"></i>
+        {% if can_edit %}{{ _('No plan yet. Use “Add plan” to upload a floor plan (image, PDF or SVG).') }}
+        {% else %}{{ _('No plan has been uploaded yet.') }}{% endif %}
+      </div>
+      <div class="cmap-zoom">
+        <button type="button" id="cmap-zin" title="{{ _('Zoom in') }}"><i class="fas fa-plus"></i></button>
+        <button type="button" id="cmap-zout" title="{{ _('Zoom out') }}"><i class="fas fa-minus"></i></button>
+        <button type="button" id="cmap-zfit" title="{{ _('Fit to screen') }}"><i class="fas fa-expand"></i></button>
+      </div>
+
+      <div class="cmap-legend-dock" id="cmap-legend-dock">
+        <div class="cmap-legend-pop" id="cmap-legend-pop" role="dialog" aria-label="{{ _('Legend & filter') }}">
+          <div class="cmap-leg-hd">
+            <div>
+              <div class="cmap-leg-hd-title">{{ _('Legend & filter') }}</div>
+              <div class="cmap-leg-hd-sub">{{ _('Click any status to highlight on map') }}</div>
+            </div>
+            <button type="button" class="cmap-leg-x" id="cmap-legend-x" aria-label="{{ _('Close') }}"><i class="fas fa-xmark"></i></button>
+          </div>
+          <div class="cmap-leg-body" id="cmap-legend-body"></div>
+        </div>
+        <div class="cmap-legend-bar">
+          <div class="cmap-leg-sum" id="cmap-legend-summary"></div>
+          <span class="cmap-leg-div" id="cmap-legend-div" hidden></span>
+          <button type="button" class="cmap-leg-btn" id="cmap-legend-toggle" aria-expanded="false" aria-haspopup="true">
+            <i class="fas fa-sliders"></i>
+            <span>{{ _('Legend & filter') }}</span>
+            <i class="fas fa-chevron-up cmap-chev"></i>
+          </button>
+        </div>
+        <div class="cmap-filter-chip" id="cmap-filter-chip" hidden>
+          <span id="cmap-filter-label"></span>
+          <button type="button" id="cmap-filter-clear" title="{{ _('Clear filter') }}" aria-label="{{ _('Clear filter') }}"><i class="fas fa-xmark"></i></button>
+        </div>
+      </div>
+
+      <div class="cmap-card" id="cmap-card">
+        <span class="x" id="cmap-card-x"><i class="fas fa-xmark"></i></span>
+        <div class="ttl"><span class="cmap-dot" id="cmap-card-dot"></span><span id="cmap-card-name"></span></div>
+        <table>
+          <tr><td>{{ _('Status') }}</td><td id="cmap-card-status"></td></tr>
+          <tr id="cmap-card-customs-row" style="display:none"><td>{{ _('Recorder') }}</td><td>{{ _('Customs recorder') }}</td></tr>
+          <tr id="cmap-card-health-row"><td>{{ _('Camera health') }}</td><td id="cmap-card-health"></td></tr>
+          <tr><td>{{ _('IP') }}</td><td class="mono" id="cmap-card-ip"></td></tr>
+          <tr><td>{{ _('NVR / channel') }}</td><td class="mono" id="cmap-card-ch"></td></tr>
+          <tr><td>{{ _('Switch / port') }}</td><td id="cmap-card-sw"></td></tr>
+          <tr><td>{{ _('Machine room') }}</td><td id="cmap-card-room"></td></tr>
+          <tr><td>{{ _('Model') }}</td><td id="cmap-card-model"></td></tr>
+          <tr><td>{{ _('Serial') }}</td><td class="mono" id="cmap-card-serial"></td></tr>
+          <tr id="cmap-card-plan-row"><td>{{ _('Planned as') }}</td><td id="cmap-card-plan"></td></tr>
+          <tr><td>{{ _('Last changed') }}</td><td id="cmap-card-by"></td></tr>
+        </table>
+        <div class="warn" id="cmap-card-warn" style="display:none"></div>
+        <div class="cmap-aim">
+          <label>{{ _('Direction') }} <input type="range" id="cmap-dir" min="0" max="359" step="1"> <span class="v" id="cmap-dir-v"></span></label>
+          <label>{{ _('View angle') }} <input type="range" id="cmap-fov" min="10" max="360" step="5"> <span class="v" id="cmap-fov-v"></span></label>
+          <label>{{ _('Range') }} <input type="range" id="cmap-rng" min="5" max="300" step="1"> <span class="v" id="cmap-rng-v"></span></label>
+          <div class="cmap-aim-btns">
+            <button type="button" class="cmap-btn" id="cmap-assign"><i class="fas fa-link"></i> {{ _('Assign camera') }}</button>
+            {% if can_delete %}<button type="button" class="cmap-btn danger" id="cmap-unpin"><i class="fas fa-trash"></i> {{ _('Remove from map') }}</button>{% endif %}
+          </div>
+        </div>
+      </div>
+
+      <div class="cmap-pick-bar" id="cmap-pick-bar">
+        <i class="fas fa-crosshairs"></i>
+        <span id="cmap-pick-msg"></span>
+        <button type="button" id="cmap-pick-done">{{ _('Done (Esc)') }}</button>
+      </div>
+
+      <div class="cmap-alarm-drawer" id="cmap-alarm-drawer" aria-label="{{ _('IP Alarm inspector') }}">
+        <div class="cad-head" id="cad-head">
+          <div class="cad-head-row">
+            <div class="cad-icon" id="cad-icon"><i class="fas fa-bell"></i></div>
+            <div class="cad-title-wrap">
+              <div class="cad-title" id="cad-name"></div>
+              <div class="cad-sub" id="cad-sub"></div>
+            </div>
+            <button type="button" class="cdd-ibtn" id="cad-x" aria-label="{{ _('Close') }}"><i class="fas fa-xmark"></i></button>
+          </div>
+        </div>
+        <div class="cad-fault-wrap" id="cad-fault-wrap" hidden></div>
+        <div class="cad-strip">
+          <div id="cad-cap-strip"></div>
+          <div class="cad-acts" id="cad-acts" style="margin-top:6px"></div>
+        </div>
+        <div class="cad-merge" id="cad-merge" hidden></div>
+        <div class="cdd-tabs" role="tablist">
+          <button type="button" class="cdd-tab on" data-cad-tab="cams"><i class="fas fa-video"></i> {{ _('Cameras') }} <span class="cnt" id="cad-cnt-cams">0</span></button>
+          <button type="button" class="cdd-tab" data-cad-tab="events"><i class="fas fa-bolt"></i> {{ _('Events') }}</button>
+          <button type="button" class="cdd-tab" data-cad-tab="evi"><i class="fas fa-camera"></i> {{ _('Evidence') }} <span class="cnt" id="cad-cnt-evi">0</span></button>
+        </div>
+        <div class="cdd-body">
+          <div class="cdd-pane on" id="cad-pane-cams">
+            <div id="cad-cams"></div>
+          </div>
+          <div class="cdd-pane" id="cad-pane-events">
+            <div id="cad-events"></div>
+          </div>
+          <div class="cdd-pane" id="cad-pane-evi">
+            <div class="cdd-sec-ttl" style="margin-top:0">
+              <span>{{ _('Alarm evidence') }}</span>
+              <button type="button" class="cdd-ibtn" id="cad-evi-refresh" title="{{ _('Refresh') }}"><i class="fas fa-rotate"></i></button>
+            </div>
+            <div id="cad-evi"></div>
+          </div>
+        </div>
+        {% if can_delete %}
+        <div class="cdd-foot">
+          <span class="hint" id="cad-foot-hint"></span>
+          <button type="button" class="cmap-btn danger" id="cad-unplace" style="height:28px;padding:0 10px;font-size:12px"><i class="fas fa-trash"></i> {{ _('Remove pin') }}</button>
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="cmap-door-drawer" id="cmap-door-drawer" aria-label="{{ _('Door inspector') }}">
+        <div class="cdd-head">
+          <div class="cdd-head-row">
+            <div class="cdd-icon" id="cdd-icon"><i class="fas fa-door-closed"></i></div>
+            <div class="cdd-title-wrap">
+              <div class="cdd-title" id="cmap-door-name"></div>
+              <div class="cdd-meta" id="cmap-door-src"></div>
+              <div class="cdd-note" id="cmap-door-note" hidden></div>
+            </div>
+            <div class="cdd-head-btns">
+              {% if can_edit %}
+              <button type="button" class="cdd-ibtn" id="cmap-door-edit-btn" title="{{ _('Edit door details') }}"><i class="fas fa-pen"></i></button>
+              {% endif %}
+              <button type="button" class="cdd-ibtn" id="cmap-door-x" title="{{ _('Close') }}"><i class="fas fa-xmark"></i></button>
+            </div>
+          </div>
+          {% if can_edit %}
+          <form class="cdd-edit-form" id="cdd-edit-form" autocomplete="off">
+            <div class="fld"><label>{{ _('Door name') }}</label><input type="text" id="cdd-edit-name" maxlength="120" required></div>
+            <div class="fld"><label>{{ _('Reader / terminal code') }}</label><input type="text" id="cdd-edit-ref" maxlength="120" required></div>
+            <div class="fld"><label>{{ _('Note') }}</label><textarea id="cdd-edit-note" maxlength="500" placeholder="{{ _('Optional note…') }}"></textarea></div>
+            <div class="acts">
+              <button type="button" class="cmap-btn sec" id="cdd-edit-cancel" style="height:28px;padding:0 10px;font-size:12px">{{ _('Cancel') }}</button>
+              <button type="submit" class="cmap-btn" id="cdd-edit-save" style="height:28px;padding:0 12px;font-size:12px"><i class="fas fa-check"></i> {{ _('Save') }}</button>
+            </div>
+          </form>
+          {% endif %}
+        </div>
+
+        <div class="cdd-alarm" id="cdd-alarm"></div>
+
+        <div class="cdd-tabs" role="tablist">
+          <button type="button" class="cdd-tab on" data-cdd-tab="cams"><i class="fas fa-video"></i> {{ _('Cameras') }} <span class="cnt" id="cdd-cnt-cams">0</span></button>
+          <button type="button" class="cdd-tab" data-cdd-tab="hist"><i class="fas fa-clock-rotate-left"></i> {{ _('Swipes') }}</button>
+          <button type="button" class="cdd-tab" data-cdd-tab="evi"><i class="fas fa-camera"></i> {{ _('Evidence') }} <span class="cnt" id="cdd-cnt-evi">0</span></button>
+        </div>
+
+        <div class="cdd-body" id="cdd-body">
+          <div class="cdd-pane on" id="cdd-pane-cams">
+            <div id="cmap-door-cams"></div>
+          </div>
+          <div class="cdd-pane" id="cdd-pane-hist">
+            <div class="cdd-filter-row">
+              <input type="text" id="cdd-hist-q" autocomplete="off" placeholder="{{ _('Filter by name, ID, card…') }}">
+              <button type="button" class="cdd-ibtn" id="cdd-hist-refresh" title="{{ _('Refresh') }}"><i class="fas fa-rotate"></i></button>
+            </div>
+            <div id="cmap-door-hist"></div>
+          </div>
+          <div class="cdd-pane" id="cdd-pane-evi">
+            <div class="cdd-sec-ttl" style="margin-top:0">
+              <span>{{ _('Captured evidence') }}</span>
+              <button type="button" class="cdd-ibtn" id="cdd-evi-refresh" title="{{ _('Refresh') }}"><i class="fas fa-rotate"></i></button>
+            </div>
+            <div id="cmap-door-evi"></div>
+          </div>
+        </div>
+
+        {% if can_delete %}
+        <div class="cdd-foot">
+          <span class="hint" id="cdd-foot-hint"></span>
+          <button type="button" class="cmap-btn danger" id="cmap-door-del" style="height:28px;padding:0 10px;font-size:12px"><i class="fas fa-trash"></i> {{ _('Remove') }}</button>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="cmap-evi-lb" id="cmap-evi-lb" role="dialog" aria-modal="true">
+  <div class="cmap-evi-lb-box">
+    <div class="cmap-evi-lb-head">
+      <div class="cmap-evi-lb-meta">
+        <strong id="cmap-evi-lb-title"></strong>
+        <span class="sub" id="cmap-evi-lb-sub"></span>
+      </div>
+      <div class="cmap-evi-lb-acts">
+        <button type="button" id="cmap-evi-lb-prev" title="{{ _('Previous') }}"><i class="fas fa-chevron-left"></i></button>
+        <span id="cmap-evi-lb-idx" style="font-size:12px;color:#cbd5e1"></span>
+        <button type="button" id="cmap-evi-lb-next" title="{{ _('Next') }}"><i class="fas fa-chevron-right"></i></button>
+        <a id="cmap-evi-lb-dl" download><i class="fas fa-download"></i> {{ _('Download') }}</a>
+        <button type="button" id="cmap-evi-lb-close" title="{{ _('Close') }}"><i class="fas fa-xmark"></i></button>
+      </div>
+    </div>
+    <div class="cmap-evi-lb-img"><img id="cmap-evi-lb-img" alt=""></div>
+  </div>
+</div>
+
+<div class="cmap-tip" id="cmap-tip"></div>
+<div class="cmap-menu" id="cmap-menu"></div>
+
+{% if can_edit %}
+{# The dialog sits outside .page-shell, so it needs page-tokens for --blue/--white;
+   without them the Save button rendered white on white. #}
+<div class="cmap-ov page-tokens" id="cmap-plan-ov">
+  <form class="cmap-dlg" id="cmap-plan-form" autocomplete="off">
+    <h3 id="cmap-plan-title"></h3>
+    <div class="two">
+      <div class="fld"><label>{{ _('Plan name') }}</label><input type="text" name="name" maxlength="120" placeholder="F1-2F" required></div>
+      <div class="fld"><label>{{ _('Building / area') }}</label><input type="text" name="building" maxlength="64" placeholder="F1"></div>
+      <div class="fld" style="flex:0 0 90px"><label>{{ _('Order') }}</label><input type="number" name="sort_order" value="0"></div>
+    </div>
+    <div class="fld">
+      <label id="cmap-file-label">{{ _('Plan file') }}</label>
+      <input type="file" id="cmap-file" accept="image/*,.png,.jpg,.jpeg,.gif,.webp,.bmp,.tif,.tiff,.svg,.pdf,application/pdf">
+      <div class="hint">{{ _('PNG, JPG, GIF, WEBP, BMP, TIFF, SVG or PDF, up to %(mb)s MB. PDF and TIFF are turned into a picture in your browser; SVG stays sharp at any zoom.', mb=max_mb) }}</div>
+    </div>
+    <div class="two" id="cmap-pdf-opts" style="display:none">
+      <div class="fld"><label>{{ _('PDF page') }}</label><select id="cmap-pdf-page"></select></div>
+      <div class="fld"><label>{{ _('Quality') }}</label>
+        <select id="cmap-pdf-q">
+          <option value="4000">{{ _('Standard') }} (4000 px)</option>
+          <option value="6000" selected>{{ _('High') }} (6000 px)</option>
+          <option value="8000">{{ _('Very high') }} (8000 px)</option>
+        </select></div>
+    </div>
+    <div class="cmap-rot">
+      <span>{{ _('Orientation') }}</span>
+      <button type="button" class="cmap-btn sec" id="cmap-rot-l" title="{{ _('Turn left 90°') }}"><i class="fas fa-rotate-left"></i></button>
+      <button type="button" class="cmap-btn sec" id="cmap-rot-r" title="{{ _('Turn right 90°') }}"><i class="fas fa-rotate-right"></i></button>
+      <span class="v" id="cmap-rot-v">0°</span>
+      <span class="hint" id="cmap-rot-hint"></span>
+    </div>
+    <div class="cmap-prev" id="cmap-prev"><div class="msg" id="cmap-prev-msg"></div></div>
+    <div class="err" id="cmap-plan-err"></div>
+    <div class="foot">
+      {% if can_delete_plan %}<button type="button" class="cmap-btn danger left" id="cmap-plan-del"><i class="fas fa-trash"></i> {{ _('Delete plan') }}</button>{% endif %}
+      <button type="button" class="cmap-btn sec" id="cmap-plan-cancel">{{ _('Cancel') }}</button>
+      <button type="submit" class="cmap-btn" id="cmap-plan-save"><i class="fas fa-check"></i> {{ _('Save') }}</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+
+{% if can_edit %}
+<div class="cmap-ov page-tokens" id="cmap-assign-ov">
+  <div class="cmap-dlg">
+    <h3>{{ _('Assign a camera to') }} <span id="cmap-assign-slot"></span></h3>
+    <div class="fld"><input type="text" id="cmap-assign-q" autocomplete="off" placeholder="{{ _('Search name, IP, serial, NVR') }}"></div>
+    <label class="chk" style="font-size:12px;color:var(--text-muted);display:flex;gap:6px;align-items:center;margin:0">
+      <input type="checkbox" id="cmap-assign-unplaced" checked> {{ _('Only cameras not on a plan yet') }}</label>
+    <div class="cmap-assign-list" id="cmap-assign-list"></div>
+    <div class="hint" style="font-size:11px;color:var(--text-muted);margin-top:6px">{{ _('The camera takes this position and its view direction. If it is already pinned elsewhere, that pin is removed.') }}</div>
+    <div class="foot"><button type="button" class="cmap-btn sec" id="cmap-assign-cancel">{{ _('Cancel') }}</button></div>
+  </div>
+</div>
+{% endif %}
+
+{% if can_edit %}
+<div class="cmap-ov page-tokens" id="cmap-door-ov">
+  <form class="cmap-dlg" id="cmap-door-form" autocomplete="off">
+    <h3>{{ _('Add a door') }}</h3>
+    <div class="two">
+      <div class="fld" style="flex:0 0 165px"><label>{{ _('System') }}</label>
+        <select id="cmap-door-source">
+          <option value="winpak">{{ _('WIN-PAK (card)') }}</option>
+          <option value="ocs">{{ _('OCS (face)') }}</option>
+        </select></div>
+      <div class="fld" style="flex:1"><label>{{ _('Search reader / terminal') }}</label>
+        <input type="text" id="cmap-door-rq" placeholder="{{ _('Type to filter readers…') }}"></div>
+    </div>
+    <input type="hidden" id="cmap-door-reader">
+    <div class="cdd-reader-list" id="cmap-door-rlist"></div>
+    <div class="fld" style="margin-top:8px"><label>{{ _('Door name') }}</label><input type="text" id="cmap-door-dname" maxlength="120" required></div>
+    <div class="fld"><label>{{ _('Note') }}</label><input type="text" id="cmap-door-dnote" maxlength="500" placeholder="{{ _('Optional note…') }}"></div>
+    <div class="err" id="cmap-door-err"></div>
+    <div class="foot">
+      <button type="button" class="cmap-btn sec" id="cmap-door-cancel">{{ _('Cancel') }}</button>
+      <button type="submit" class="cmap-btn" id="cmap-door-save"><i class="fas fa-check"></i> {{ _('Save') }}</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+
+{% if can_edit %}
+<div class="cmap-ov page-tokens" id="cmap-region-ov">
+  <div class="cmap-dlg cdd-roi-dlg">
+    <h3 id="cmap-region-title">{{ _('Draw door zone') }}</h3>
+    <p class="cdd-roi-hint">{{ _('Drag a rectangle around the doorway. When this door triggers, AI (YOLOv4) searches inside this zone across 16 playback frames to pick the clearest photo of the person.') }}</p>
+    <div class="cdd-roi-wrap">
+      <div class="cdd-roi-stage" id="cmap-region-stage">
+        <img id="cmap-region-img" alt="">
+        <div class="cdd-roi-box" id="cmap-region-box"><span>{{ _('DOOR ZONE') }}</span></div>
+      </div>
+    </div>
+    <div class="cdd-roi-status" id="cmap-region-status"></div>
+    <div class="err" id="cmap-region-err"></div>
+    <div class="foot">
+      <button type="button" class="cmap-btn danger left" id="cmap-region-clear"><i class="fas fa-eraser"></i> {{ _('Clear zone') }}</button>
+      <button type="button" class="cmap-btn sec" id="cmap-region-cancel">{{ _('Cancel') }}</button>
+      <button type="button" class="cmap-btn" id="cmap-region-save"><i class="fas fa-check"></i> {{ _('Save zone') }}</button>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<form id="cmap-open-cameras" method="POST" action="{{ url_for('cameras.index') }}" style="display:none">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="nvr" value="">
+  <input type="hidden" name="status" value="all">
+  <input type="hidden" name="q" value="">
+</form>
+{% endblock %}
+
+{% block script %}
+<script>
+window.CMAPCFG = {
+  csrf: window.CSRF_TOKEN || "",
+  me: {{ (session.get('username') or '')|tojson }},
+  canEdit: {{ can_edit|tojson }},
+  canDelete: {{ can_delete|tojson }},
+  canOpenCameras: {{ can_open_cameras|tojson }},
+  maps: {{ maps|tojson }},
+  maxBytes: {{ (max_mb * 1024 * 1024)|tojson }},
+  isAdmin: {{ is_admin|tojson }},
+  urls: {
+    maps: {{ url_for('camera_map.maps')|tojson }},
+    base: {{ url_for('camera_map.index')|tojson }},
+    search: {{ url_for('camera_map.search')|tojson }},
+    pdfjs: {{ url_for('static', filename='vendor/pdfjs/pdf.min.js')|tojson }},
+    pdfWorker: {{ url_for('static', filename='vendor/pdfjs/pdf.worker.min.js')|tojson }},
+    pako: {{ url_for('static', filename='vendor/pako.min.js')|tojson }},
+    utif: {{ url_for('static', filename='vendor/utif/UTIF.js')|tojson }},
+    jspdf: {{ url_for('static', filename='vendor/jspdf/jspdf.umd.min.js')|tojson }},
+    pdfBuilder: {{ url_for('static', filename='js/camera_map_pdf.js')|tojson }} + "?v=4",
+    font: {{ url_for('static', filename='vendor/jspdf/DejaVuSans.ttf')|tojson }},
+    fontBold: {{ url_for('static', filename='vendor/jspdf/DejaVuSans-Bold.ttf')|tojson }}
+  },
+  t: {
+    health: {
+      offline: {{ _('No connection')|tojson }}, black: {{ _('Black picture')|tojson }},
+      covered: {{ _('Covered')|tojson }}, blurred: {{ _('Blurred')|tojson }},
+      moved: {{ _('View changed')|tojson }}, frozen: {{ _('Frozen picture')|tojson }}, ok: {{ _('Normal')|tojson }},
+      bright: {{ _('Too bright')|tojson }}, colour: {{ _('Colour cast')|tojson }},
+      contrast: {{ _('Low contrast')|tojson }}, noisy: {{ _('Noisy picture')|tojson }},
+      bwday: {{ _('Black-and-white by day')|tojson }}, suspect: {{ _('Possibly covered')|tojson }},
+      noir: {{ _('No night vision')|tojson }}
+    },
+    rg: {
+      cnt: {{ _('{0} cam ({1}/{0})')|tojson }},
+      plannedN: {{ _('{0} planned')|tojson }},
+      defName: {{ _('Region {0}')|tojson }},
+      copyName: {{ _('{0} (copy)')|tojson }},
+      needLayer: {{ _('Create a layer first (Layers panel).')|tojson }},
+      minVertices: {{ _('A shape needs at least 3 corners (a line, 2 points).')|tojson }},
+      saveFailed: {{ _('Could not save:')|tojson }},
+      showHide: {{ _('Show or hide this layer')|tojson }},
+      colour: {{ _('Colour')|tojson }},
+      renameLayer: {{ _('Click to rename')|tojson }},
+      opacity: {{ _('Opacity')|tojson }},
+      deleteLayer: {{ _('Delete layer')|tojson }},
+      confirmLayer: {{ _('Delete the layer “{0}”?')|tojson }},
+      layerName: {{ _('Layer name:')|tojson }},
+      layerColour: {{ _('(layer colour)')|tojson }},
+      noCams: {{ _('No camera inside this region.')|tojson }}
+    },
+    doors: {
+      swipes: {{ _('Recent swipes')|tojson }},
+      noSwipes: {{ _('No recent swipes.')|tojson }},
+      loading: {{ _('Loading…')|tojson }},
+      pickReader: {{ _('Choose a reader/terminal')|tojson }},
+      noReaders: {{ _('No matching readers.')|tojson }},
+      needReader: {{ _('Choose a reader/terminal and a name.')|tojson }},
+      confirmDel: {{ _('Remove the door “{0}” from the map? Any linked cameras and captured evidence for this door will also be deleted.')|tojson }},
+      winpak: {{ _('WIN-PAK (card)')|tojson }}, ocs: {{ _('OCS (face)')|tojson }},
+      addHint: {{ _('Click the door’s spot on the plan.')|tojson }},
+      cameras: {{ _('Linked cameras')|tojson }},
+      noCameras: {{ _('No camera linked yet.')|tojson }},
+      searchCamera: {{ _('Search any camera by name, IP or NVR…')|tojson }},
+      recordEvidence: {{ _('Record a photo when this door opens')|tojson }},
+      guardOn: {{ _('Guard mode ON')|tojson }},
+      guardOff: {{ _('Guard mode OFF')|tojson }},
+      guardWarn: {{ _('Guard mode needs a camera')|tojson }},
+      guardSubOn: {{ _('{0} camera(s) · {1} captured · {2} pending. NVR needs ~10 min after a door open to save evidence.')|tojson }},
+      guardSubOff: {{ _('Off — link one or more cameras watching this door, then switch on to capture photos automatically.')|tojson }},
+      guardNeedCam: {{ _('Link at least one camera to start capturing.')|tojson }},
+      pickOnMap: {{ _('Pick camera on map')|tojson }},
+      pickOnMapActive: {{ _('Picking on map… (click cameras)')|tojson }},
+      pickBanner: {{ _('Click cameras on the map to link to “{0}” (click again to unlink)')|tojson }},
+      pickAdded: {{ _('Linked “{0}” to “{1}”.')|tojson }},
+      pickRemoved: {{ _('Unlinked “{0}” from “{1}”.')|tojson }},
+      pickNoChannel: {{ _('This camera pin has no active NVR channel.')|tojson }},
+      suggested: {{ _('Suggested nearby cameras')|tojson }},
+      coversDoor: {{ _('Covers door')|tojson }},
+      nearby: {{ _('Nearby')|tojson }},
+      linkBtn: {{ _('Link')|tojson }},
+      unlinkBtn: {{ _('Unlink')|tojson }},
+      locateCam: {{ _('Locate on map')|tojson }},
+      manualSearch: {{ _('Or search all NVRs')|tojson }},
+      onThisPlan: {{ _('This plan')|tojson }},
+      placedOn: {{ _('On {0}')|tojson }},
+      guardedCount: {{ _('{0} guarded doors on this plan')|tojson }},
+      guardedOne: {{ _('1 guarded door on this plan')|tojson }},
+      camsCount: {{ _('{0} cam')|tojson }},
+      noDoorsOnPlan: {{ _('No doors on this plan.')|tojson }},
+      secCameras: {{ _('Cameras')|tojson }},
+      secDoors: {{ _('Doors')|tojson }},
+      evidence: {{ _('Evidence')|tojson }},
+      noEvidence: {{ _('No evidence yet.')|tojson }},
+      capturing: {{ _('waiting for NVR (~10 min)…')|tojson }},
+      capFailed: {{ _('capture failed')|tojson }},
+      peopleSeen: {{ _('{0} person')|tojson }},
+      dragHint: {{ _('Switch to Edit mode to move this door')|tojson }},
+      dragHintEdit: {{ _('Drag pin to move · Esc closes')|tojson }},
+      roiTitle: {{ _('Door zone — {0}')|tojson }},
+      roiSet: {{ _('AI door zone')|tojson }},
+      roiUnset: {{ _('Time-based only')|tojson }},
+      roiBtn: {{ _('Draw door zone (AI person tracking)')|tojson }},
+      roiLoaded: {{ _('Drag on the picture to draw the doorway rectangle.')|tojson }},
+      roiReady: {{ _('Selected zone: {0} of frame. Click Save zone to enable AI tracking.')|tojson }},
+      roiCleared: {{ _('Zone cleared — click Save zone to fall back to timestamp capture.')|tojson }},
+      roiImgFailed: {{ _('Could not load camera preview image.')|tojson }},
+      saveFailed: {{ _('Could not save:')|tojson }}
+    },
+    alarms: {
+      layerLabel: {{ _('IP Alarms')|tojson }},
+      ipAlarm: {{ _('IP Alarm zone')|tojson }},
+      activeOne: {{ _('1 active alarm')|tojson }},
+      activeCount: {{ _('{0} active alarms')|tojson }},
+      stAlarm: {{ _('Alarming')|tojson }},
+      stTrouble: {{ _('Faulty (broken)')|tojson }},
+      stBypass: {{ _('Bypassed')|tojson }},
+      stNormal: {{ _('Normal')|tojson }},
+      tagFaulty: {{ _('FAULTY')|tojson }},
+      faultTitle: {{ _('Sensor faulty — needs maintenance')|tojson }},
+      faultCheck: {{ _('Wiring break or sensor supervision fault')|tojson }},
+      faultCheckHint: {{ _('Check sensor cable, power supply, EOL resistor, or expander module.')|tojson }},
+      faultOpen: {{ _('Open circuit — door contact or IR beam fault')|tojson }},
+      faultOpenHint: {{ _('Check door magnet alignment, whether door is stuck open, or IR beam obstruction.')|tojson }},
+      faultSup: {{ _('Sensor supervision loss (no panel response)')|tojson }},
+      faultSupHint: {{ _('Sensor stopped responding to the panel. Check wiring, address module, or replace sensor.')|tojson }},
+      faultTamper: {{ _('Sensor tamper switch triggered')|tojson }},
+      faultTamperHint: {{ _('Sensor housing cover is open or the tamper switch is damaged.')|tojson }},
+      faultBat: {{ _('Wireless sensor battery low')|tojson }},
+      faultBatHint: {{ _('Replace the battery inside this wireless sensor.')|tojson }},
+      faultGeneric: {{ _('Sensor trouble reported by panel')|tojson }},
+      faultGenericHint: {{ _('Inspect the sensor, wiring, and zone status on IP Alarm II.')|tojson }},
+      faultSince: {{ _('Fault since: {0}')|tojson }},
+      faultLastSeen: {{ _('Last reported: {0}')|tojson }},
+      panelLowBat: {{ _('Panel backup battery low (SYSTEM LOBAT) on {0}')|tojson }},
+      bypassTitle: {{ _('Zone bypassed (temporarily disabled)')|tojson }},
+      bypassMsg: {{ _('This alarm zone is bypassed on IP Alarm II and will not trigger alarms.')|tojson }},
+      bypassHint: {{ _('Usually bypassed when a door stays open or the sensor is faulty and awaiting repair.')|tojson }},
+      muteSiren: {{ _('Mute')|tojson }},
+      unmuteSiren: {{ _('Unmute')|tojson }},
+      ack: {{ _('Acknowledge')|tojson }},
+      testAlarm: {{ _('Test alarm')|tojson }},
+      clearTest: {{ _('Clear test')|tojson }},
+      unlink: {{ _('Unlink')|tojson }},
+      notLinked: {{ _('Not linked')|tojson }},
+      linkPlaceholder: {{ _('Attach an IP Alarm zone to this door…')|tojson }},
+      noZones: {{ _('No matching zones')|tojson }},
+      noEvents: {{ _('No alarm events recorded yet.')|tojson }},
+      removePin: {{ _('Remove pin')|tojson }},
+      placeHint: {{ _('Click on the plan to place alarm zone “{0}”. Esc cancels.')|tojson }},
+      synced: {{ _('Synced {0} panels and {1} alarm zones.')|tojson }},
+      allPanels: {{ _('All panels')|tojson }},
+      capReady: {{ _('Auto-capture on alarm: {0} camera(s) ready')|tojson }},
+      capNeedCam: {{ _('Link a camera to auto-capture photos when this alarm triggers.')|tojson }},
+      swipeNote: {{ _('Card/face swipes are logged in Swipes (photos capture on IP Alarm only).')|tojson }},
+      attachToDoor: {{ _('Attach to an access door on this plan (merges pins):')|tojson }},
+      attachedDone: {{ _('Merged “{0}” into door “{1}”.')|tojson }},
+      autoFocusJump: {{ _('ALARM: {0} ({1})')|tojson }},
+      autoFocusEditPaused: {{ _('ALARM: {0} ({1}) — click the red alarm banner to jump')|tojson }},
+      autoFocusUnplaced: {{ _('ALARM: {0} ({1}) — not placed on any plan yet')|tojson }},
+      dragHint: {{ _('Switch to Edit mode to move this pin')|tojson }},
+      dragHintEdit: {{ _('Drag pin to move · Esc closes')|tojson }}
+    },
+    healthNext: {{ _('{0} camera problems on this plan')|tojson }},
+    healthSince: {{ _('since {0}')|tojson }},
+    online: {{ _('Online')|tojson }}, offline: {{ _('Offline')|tojson }},
+    warning: {{ _('Unknown')|tojson }}, missing: {{ _('Not on any NVR')|tojson }},
+    customs: {{ _('Customs (online)')|tojson }},
+    pictureProblem: {{ _('Picture problem')|tojson }},
+    pictureWarning: {{ _('Picture warning')|tojson }},
+    pictureHealth: {{ _('Picture health')|tojson }},
+    layerCameras: {{ _('Cameras')|tojson }},
+    layerDoors: {{ _('Access doors')|tojson }},
+    layerRegions: {{ _('Regions')|tojson }},
+    manageRegionLayers: {{ _('Manage region layers')|tojson }},
+    cardDoor: {{ _('Card door')|tojson }},
+    faceDoor: {{ _('Face door')|tojson }},
+    doorWithAlarm: {{ _('Door + IP Alarm')|tojson }},
+    showingFilter: {{ _('Showing: {0} ({1})')|tojson }},
+    clickToFilter: {{ _('Click to highlight on map')|tojson }},
+    noVisibleLayers: {{ _('All map layers are hidden. Turn on a layer in Layers.')|tojson }},
+    editMode: {{ _('Edit mode')|tojson }}, doneEditing: {{ _('Done editing')|tojson }},
+    addPlan: {{ _('Add plan')|tojson }}, editPlan: {{ _('Plan settings')|tojson }},
+    newFileOptional: {{ _('Replace the picture (optional — pins keep their place)')|tojson }},
+    planFile: {{ _('Plan file')|tojson }},
+    chooseFile: {{ _('Choose a plan file.')|tojson }},
+    reading: {{ _('Reading the file…')|tojson }},
+    rendering: {{ _('Rendering page {0}…')|tojson }},
+    tooBig: {{ _('The plan is larger than the upload limit. Pick a lower quality or a smaller file.')|tojson }},
+    unreadable: {{ _('This file could not be read as a plan.')|tojson }},
+    saving: {{ _('Saving…')|tojson }},
+    saveFailed: {{ _('Could not save:')|tojson }},
+    confirmDelete: {{ _('Delete the plan “{0}” and the {1} camera pins on it? The cameras themselves are not touched.')|tojson }},
+    noResults: {{ _('No pinned camera matches.')|tojson }},
+    noCams: {{ _('No camera matches.')|tojson }},
+    onPlan: {{ _('on plan')|tojson }},
+    openCameras: {{ _('Open in Cameras')|tojson }},
+    copyIp: {{ _('Copy IP')|tojson }},
+    copied: {{ _('Copied')|tojson }},
+    remove: {{ _('Remove from map')|tojson }},
+    confirmRemove: {{ _('Remove “{0}” from the map?')|tojson }},
+    moveHere: {{ _('Already on plan “{0}”. Move it here?')|tojson }},
+    byIp: {{ _('The camera pinned here no longer reports; this is what now answers at its address. Check whether it was replaced.')|tojson }},
+    gone: {{ _('No NVR records this camera any more.')|tojson }},
+    pages: {{ _('page')|tojson }},
+    turnPins: {{ _('Pins on this plan turn with it.')|tojson }},
+    other: {{ _('Other')|tojson }},
+    noPlans: {{ _('No plans yet')|tojson }},
+    planChanged: {{ _('This plan was changed by someone else and has been reloaded.')|tojson }},
+    planChangedBy: {{ _('{0} turned or replaced this plan; it has been reloaded.')|tojson }},
+    planGone: {{ _('This plan was deleted by someone else.')|tojson }},
+    onPage: {{ _('Also here:')|tojson }},
+    isEditing: {{ _('editing')|tojson }},
+    isViewing: {{ _('viewing')|tojson }},
+    planned: {{ _('Planned')|tojson }},
+    plannedN: {{ _('{0} planned')|tojson }},
+    plannedHelp: {{ _('Planned position: no camera yet. When it is installed, assign the real camera here.')|tojson }},
+    plannedName: {{ _('Name of the planned position:')|tojson }},
+    addPlanned: {{ _('Add a planned position here')|tojson }},
+    assign: {{ _('Assign camera…')|tojson }},
+    rename: {{ _('Rename…')|tojson }},
+    unassign: {{ _('Turn back into a planned position')|tojson }},
+    confirmUnassign: {{ _('Take “{0}” off this position? The position stays on the plan as planned.')|tojson }},
+    assignMove: {{ _('“{0}” is already on plan “{1}”. Move it to this position?')|tojson }},
+    pdfBuilding: {{ _('Building the PDF at full resolution… large plans take a few seconds.')|tojson }},
+    pdfDone: {{ _('PDF ready ({0} MB).')|tojson }},
+    pdfFailed: {{ _('Could not build the PDF:')|tojson }},
+    pdfSub: {{ _('Exported {0} by {1} · {2} cameras')|tojson }},
+    subject: {{ _('Camera floor plan')|tojson }},
+    listTitle: {{ _('Camera list')|tojson }},
+    page: {{ _('Page')|tojson }},
+    colCode: {{ _('Code')|tojson }}, colName: {{ _('Camera')|tojson }}, colStatus: {{ _('Status')|tojson }}, colIp: {{ _('IP')|tojson }},
+    colChannel: {{ _('NVR / channel')|tojson }}, colModel: {{ _('Model')|tojson }}, colSerial: {{ _('Serial')|tojson }},
+    colSwitch: {{ _('Switch / port')|tojson }}, colRoom: {{ _('Machine room')|tojson }},
+    colAim: {{ _('Direction / angle')|tojson }}
+  }
+};
+</script>
+<script src="{{ url_for('static', filename='js/camera_map.js') }}?v=24"></script>
+<script src="{{ url_for('static', filename='js/camera_map_doors.js') }}?v=18"></script>
+<script src="{{ url_for('static', filename='js/camera_map_alarms.js') }}?v=7"></script>
+{% if can_edit %}<script src="{{ url_for('static', filename='js/camera_map_regions.js') }}?v=5"></script>{% endif %}
+{% endblock %}

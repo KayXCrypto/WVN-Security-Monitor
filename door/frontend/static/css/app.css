@@ -1,0 +1,591 @@
+/* ============================================================================
+ * app.css - shared "Refined Light" design tokens + common components.
+ *
+ * Single source of truth for the content-page visual language (page header,
+ * data table, zone/wifi badges) that was previously copy-pasted into every
+ * template's inline <style>. Loaded in base.html after its layout styles.
+ *
+ * Tokens are scoped to `.page-shell, .modal` (not :root) on purpose: content
+ * pages and their modals opt in, while the base layout (header/sidebar) keeps
+ * its own global tokens. A page may still override any of these by declaring
+ * the rule again in its own inline <style> (which loads later and wins).
+ * ==========================================================================*/
+
+.page-shell,
+.modal,
+.page-tokens {
+    --blue: #0275b8;
+    --blue-light: #e8f4fb;
+    --border: #d8dde6;
+    --bg: #f4f5f7;
+    --white: #ffffff;
+    --text: #1f2d3d;
+ /* 5.0:1 on the #f0f2f5 page ground (the old #7a8599 was 3.3:1, under 4.5) */
+    --text-muted: #5f6878;
+    --danger-red: #e45959;
+
+ /* Semantic status colours (match .status-* labels below) + tint backgrounds */
+    --success: #2e7d32;
+    --success-light: #eaf7ef;
+    --warning: #ed6c02;
+    --warning-light: #fff7e6;
+    --danger: #c62828;
+    --danger-light: #fdecec;
+}
+
+/* Page header */
+/* Same look as the ui-* kit's .ui-head (below), so pages not yet rebuilt on the
+ kit read as one application with those that are: no icon tile, no rule under
+ the header, a 22px title over one 14px grey line. */
+.page-shell {
+    padding: 24px 32px 40px;
+}
+@media (max-width: 640px) {
+    .page-shell { padding: 16px; }
+}
+
+.page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 24px;
+    margin-bottom: 20px;
+}
+
+.page-header-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+}
+
+/* An icon in a tinted tile beside every title is template decoration: the
+ sidebar already carries the page's icon. */
+.page-header .page-icon,
+.asset-icon, .batch-icon, .apx-title-icon, .mdf-icon, .infra-live-icon {
+    display: none !important;
+}
+
+/* The page title is the page's h1: reset Bootstrap's h1 size, margin and leading. */
+.page-title-text {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--text);
+    margin: 0;
+    line-height: 1.25;
+}
+
+.page-subtitle {
+    font-size: 14px;
+    color: var(--text-muted);
+    margin-top: 4px;
+}
+
+/* Data table */
+.log-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+ /* digits keep one width, so numbers line up down a column */
+    font-variant-numeric: tabular-nums;
+}
+
+/* Headers are quieter than the data: 12px grey sentence case on the table's own
+ white, no band and no tracked capitals (they were 10px uppercase, under the
+ 11px floor and louder than the rows). */
+.log-table thead th {
+    background: var(--white);
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    white-space: nowrap;
+    user-select: none;
+}
+
+.log-table tbody tr {
+    border-bottom: 1px solid #f0f0f0;
+    transition: background .1s;
+}
+
+.log-table tbody tr:hover {
+    background: #fafbfc;
+}
+
+.log-table tbody tr:last-child {
+    border-bottom: none;
+}
+
+.log-table td {
+    padding: 10px 14px;
+    vertical-align: middle;
+}
+
+/* Badges */
+.zone-badge {
+    display: inline-block;
+    border-radius: 3px;
+    padding: 2px 8px;
+    font-size: 10px;
+    font-weight: 700;
+    background: #f5f5f5;
+    color: #555;
+    border: 1px solid #e0e0e0;
+}
+
+/* Marks a device located behind a wireless AP (traced over WiFi). */
+.wifi-badge {
+    display: inline-block;
+    margin-left: 4px;
+    border-radius: 3px;
+    padding: 2px 6px;
+    font-size: 10px;
+    font-weight: 700;
+    background: var(--blue-light);
+    color: var(--blue);
+    border: 1px solid #b8d9f0;
+}
+
+/* Marks plant gear (a switch or AP chassis) rather than a user device. Grey, not
+ blue: it is a statement about what the MAC is, not about how it was found. */
+.kind-badge {
+    display: inline-block;
+    margin-left: 6px;
+    border-radius: 3px;
+    padding: 2px 6px;
+    font-size: 10px;
+    font-weight: 700;
+    background: #eef1f5;
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+}
+
+/* Status labels */
+.status-connected,
+.status-online {
+    color: #2e7d32;
+    font-weight: 700;
+    font-size: 11px;
+}
+
+.status-authfail {
+    color: #ed6c02;
+    font-weight: 700;
+    font-size: 11px;
+}
+
+.status-disconnected,
+.status-offline {
+    color: #c62828;
+    font-weight: 700;
+    font-size: 11px;
+}
+
+/* List pagination footer (reusable across list pages) */
+.list-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-top: 1px solid var(--border);
+    background: var(--bg);
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.list-range {
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.list-range b {
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+}
+
+.pager {
+    display: inline-flex;
+    gap: 4px;
+}
+
+.pager button {
+    min-width: 30px;
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    background: var(--white);
+    color: var(--text);
+    border-radius: 4px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+}
+
+.pager button:hover:not(:disabled) {
+    border-color: var(--blue);
+    color: var(--blue);
+}
+
+.pager button.active {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #fff;
+    font-weight: 700;
+}
+
+.pager button:disabled {
+    opacity: .45;
+    cursor: default;
+}
+
+.no-rows td {
+    text-align: center;
+    color: var(--text-muted);
+    padding: 24px;
+    font-size: 12px;
+}
+
+/* Live search 
+ While a search is in flight the results are still the previous ones, so they
+ are dimmed rather than blanked: the reader keeps their place, and it is
+ obvious the list has not caught up yet. */
+.is-searching { opacity: .45; transition: opacity .12s ease; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .is-searching { transition: none; } }
+
+/* shared loading overlay (static/js/loading.js) 
+ One spinner for every page, raised while a form post, fetch or XHR is in
+ flight. Scoped to .app-loading* so nothing here can touch a page's own
+ styles, and it only appears after 300ms so quick calls stay invisible. */
+.app-loading {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(31, 45, 61, .28);
+}
+.app-loading.on { display: flex; }
+.app-loading-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    padding: 26px 34px;
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, .22);
+}
+.app-loading-ring {
+    width: 34px;
+    height: 34px;
+    border: 3px solid #dfe6ee;
+    border-top-color: #0275b8;
+    border-radius: 50%;
+    animation: app-loading-spin .8s linear infinite;
+}
+.app-loading-text {
+    font-size: 13px;
+    font-weight: 600;
+    color: #1f2d3d;
+    letter-spacing: .01em;
+}
+@keyframes app-loading-spin { to { transform: rotate(360deg); } }
+
+/* Someone who asked for less motion gets a pulse instead of a spin. */
+@media (prefers-reduced-motion: reduce) {
+    .app-loading-ring { animation: app-loading-pulse 1.2s ease-in-out infinite; }
+    @keyframes app-loading-pulse { 50% { opacity: .35; } }
+}
+
+/* shared image viewer (templates/_lightbox.html + static/js/lightbox.js) 
+ Named .lb-* rather than .modal: Bootstrap is loaded globally and owns that
+ name. Same shape as the MDF evidence viewer, which is where it was proved. */
+.lb {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(16, 24, 32, .88);
+    z-index: 1400;
+    align-items: center;
+    justify-content: center;
+}
+.lb.show { display: flex; }
+.lb-img {
+    max-width: 94vw;
+    max-height: 84vh;
+    object-fit: contain;
+    border-radius: 6px;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, .5);
+    background: #000;
+    cursor: zoom-in;
+}
+.lb-img.zoomed { cursor: zoom-out; }
+.lb-cap {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 14px 20px;
+    color: #fff;
+    font-size: 13px;
+    text-align: center;
+    background: linear-gradient(transparent, rgba(0, 0, 0, .75));
+}
+.lb-cap .count { display: block; margin-top: 3px; font-size: 11.5px; color: #c8d0da; }
+.lb-bar { position: absolute; top: 14px; right: 18px; display: flex; align-items: center; gap: 10px; }
+.lb-hint { color: #c8d0da; font-size: 12px; }
+.lb-tool {
+    width: 34px; height: 34px; border: 0; border-radius: 50%;
+    background: rgba(255, 255, 255, .14); color: #fff; font-size: 14px;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+}
+.lb-tool:hover { background: rgba(255, 255, 255, .26); color: #fff; }
+.lb-btn {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    width: 46px; height: 46px; border: 0; border-radius: 50%;
+    background: rgba(255, 255, 255, .14); color: #fff; font-size: 18px; cursor: pointer;
+}
+.lb-btn:hover { background: rgba(255, 255, 255, .26); }
+.lb-prev { left: 18px; }
+.lb-next { right: 18px; }
+@media (max-width: 640px) {
+    .lb-btn { width: 38px; height: 38px; }
+    .lb-prev { left: 6px; }
+    .lb-next { right: 6px; }
+}
+
+/* Click-to-sort table headers (static/js/table_sort.js) 
+ Own class name, not .th-sort: switch and nvr_targets style that one
+ themselves, scoped to their tables. */
+th.ts-th { cursor: pointer; user-select: none; white-space: nowrap; }
+th.ts-th:hover, th.ts-th.sorted { color: var(--blue, #0275b8); }
+th.ts-th:focus-visible { outline: 2px solid var(--blue, #0275b8); outline-offset: -2px; }
+th.ts-th > .ts-icon { margin-left: 5px; font-size: 10px; opacity: .4; }
+th.ts-th.sorted > .ts-icon { opacity: 1; }
+
+/* ============================================================================
+ * UI kit (ui-*) - the shared building blocks every page is assembled from.
+ *
+ * A page should need NO page CSS: header, figures, panel, toolbar, table,
+ * pills, meter, buttons, dialog and toast are all here, on the base.html
+ * tokens (--text, --muted, --border, --bg, --white, --accent), which
+ * static/css/dark.css redefines for the dark theme, so every piece follows it.
+ * Rules (design review, taste-skill app-screen rules): 12px grey sentence-case
+ * labels, nothing under 11px, colour only on data and status, one filled
+ * primary per screen, borders not shadows, tabular figures, numbers right.
+ * Reference implementation: templates/dhcp/dashboard.html.
+ * ==========================================================================*/
+
+.ui-page { padding: 24px 32px 40px; color: var(--text); }
+@media (max-width: 640px) { .ui-page { padding: 16px; } }
+
+/* Title row: the page's h1 with one grey line on the left, actions on the right. */
+.ui-head {
+    display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+    gap: 12px 24px; margin-bottom: 20px;
+}
+.ui-title { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.25; color: var(--text); }
+.ui-sub { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+.ui-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ui-fresh { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ui-fresh b { color: var(--text); font-weight: 600; }
+
+/* Headline figures: one bordered strip split into cells, not a row of cards.
+ The cell answering the page's question gets .is-lead (the largest figure). */
+.ui-strip {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    background: var(--white); border: 1px solid var(--border); border-radius: 10px;
+    overflow: hidden; margin-bottom: 20px;
+}
+.ui-stat { display: flex; flex-direction: column; gap: 4px; padding: 14px 20px;
+           border-left: 1px solid var(--border); color: inherit; text-decoration: none; }
+.ui-stat:first-child { border-left: 0; }
+a.ui-stat:hover, button.ui-stat:hover { background: var(--bg); }
+button.ui-stat { font: inherit; text-align: left; background: none; border-top: 0; border-right: 0;
+                 border-bottom: 0; cursor: pointer; }
+.ui-stat-label { font-size: 13px; font-weight: 600; color: var(--muted); }
+.ui-stat-label::first-letter { text-transform: uppercase; }
+.ui-stat-value { font-size: 24px; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.ui-stat.is-lead .ui-stat-value { font-size: 30px; font-weight: 700; }
+.ui-stat-note { font-size: 12px; color: var(--muted); }
+.ui-stat .is-bad { color: #c4242a; }
+.ui-stat .is-warn { color: #b45309; }
+@media (max-width: 640px) {
+    .ui-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ui-stat:nth-child(odd) { border-left: 0; }
+    .ui-stat:nth-child(n + 3) { border-top: 1px solid var(--border); }
+}
+
+/* A panel: one block of the page with its own header. */
+.ui-panel { background: var(--white); border: 1px solid var(--border); border-radius: 10px;
+            margin-bottom: 20px; overflow: hidden; }
+.ui-panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+                 gap: 10px 16px; padding: 14px 20px; border-bottom: 1px solid var(--border); }
+.ui-panel-title { margin: 0; font-size: 16px; font-weight: 600; }
+.ui-panel-note { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.ui-panel-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+                 gap: 10px; padding: 10px 20px; border-top: 1px solid var(--border);
+                 font-size: 13px; color: var(--muted); }
+
+/* Toolbar: scope on the left (segments, search, filters), counts on the right. */
+.ui-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ui-toolbar .ui-grow { flex: 1 1 220px; min-width: 0; }
+.ui-count { margin-left: auto; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Controls share one height (34px), one radius (6px), one border. */
+.ui-input, .ui-select {
+    height: 34px; padding: 0 10px; font: inherit; font-size: 13px; color: var(--text);
+    background: var(--white); border: 1px solid var(--border); border-radius: 6px; min-width: 0;
+}
+.ui-input:focus, .ui-select:focus { outline: none; border-color: var(--accent);
+                                    box-shadow: 0 0 0 3px rgba(2, 117, 184, .15); }
+.ui-input[readonly], .ui-select:disabled { background: var(--bg); color: var(--muted); }
+.ui-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text);
+            cursor: pointer; white-space: nowrap; }
+
+/* Segmented control: tabs and one-of-n filters. */
+.ui-seg { display: inline-flex; padding: 2px; gap: 2px; background: var(--bg);
+          border: 1px solid var(--border); border-radius: 8px;
+          max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+/* Too many segments for a phone: the row scrolls sideways instead of clipping. */
+.ui-seg > button { flex: none; }
+.ui-seg button { height: 28px; padding: 0 12px; font: inherit; font-size: 13px; font-weight: 600;
+                 color: var(--muted); background: transparent; border: 0; border-radius: 6px;
+                 cursor: pointer; white-space: nowrap; }
+.ui-seg button:hover { color: var(--text); }
+.ui-seg button.on, .ui-seg button[aria-selected="true"] {
+    color: var(--text); background: var(--white); box-shadow: 0 0 0 1px var(--border); }
+.ui-seg .ui-seg-n { margin-left: 6px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Buttons: secondary by default; ONE --primary per screen. */
+.ui-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 34px; padding: 0 14px; font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap;
+    color: var(--text); background: var(--white); border: 1px solid var(--border); border-radius: 6px;
+    cursor: pointer; text-decoration: none;
+}
+.ui-btn:hover { background: var(--bg); color: var(--text); }
+.ui-btn:focus-visible, .ui-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ui-btn:disabled { opacity: .55; cursor: default; }
+.ui-btn--primary { color: #fff; background: var(--accent); border-color: var(--accent); }
+.ui-btn--primary:hover { color: #fff; background: #025f96; }
+.ui-btn--ghost { background: transparent; border-color: transparent; color: var(--accent); }
+.ui-btn--ghost:hover { background: var(--bg); color: var(--accent); }
+.ui-btn--danger { color: #c4242a; }
+.ui-btn--danger:hover { color: #c4242a; background: #ffedea; border-color: #f3c4bf; }
+.ui-btn--sm { height: 28px; padding: 0 10px; font-size: 12px; }
+
+/* Table: rules and alignment. Headers 12px grey sentence case; .num right +
+ tabular; .ui-subline a grey second line inside a cell. */
+.ui-table-wrap { overflow-x: auto; }
+.ui-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ui-table th { padding: 10px 16px; font-size: 12px; font-weight: 600; color: var(--muted);
+               text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border);
+               background: var(--white); position: sticky; top: 0; z-index: 1; }
+.ui-table td { padding: 10px 16px; vertical-align: middle; border-bottom: 1px solid var(--bg); }
+.ui-table tbody tr:last-child td { border-bottom: 0; }
+.ui-table tbody tr.is-link { cursor: pointer; }
+.ui-table tbody tr.is-link:hover td { background: var(--bg); }
+.ui-table .num { text-align: right; }
+.ui-table .nowrap { white-space: nowrap; }
+.ui-table .ui-actions-cell { text-align: right; white-space: nowrap; }
+.ui-strong { font-weight: 600; color: var(--text); }
+.ui-subline { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+.ui-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+
+/* Meter: a share of a whole, the fill the true ratio. */
+.ui-meter { display: flex; align-items: center; gap: 10px; min-width: 140px; }
+.ui-meter-track { flex: 1; height: 6px; background: var(--bg); border-radius: 3px; overflow: hidden;
+                  box-shadow: inset 0 0 0 1px var(--border); }
+.ui-meter-fill { display: block; height: 100%; background: var(--accent); }
+.ui-meter-fill.is-warn { background: #d97706; }
+.ui-meter-fill.is-bad { background: #c4242a; }
+.ui-meter-pct { width: 46px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Pills: a pale tint with dark text of the same hue. One per row. */
+.ui-pill { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px;
+           font-size: 12px; font-weight: 600; border-radius: 999px; white-space: nowrap; flex: none;
+           background: var(--bg); color: var(--muted); }
+.ui-pill.is-good { background: #dcfae5; color: #04250e; }
+.ui-pill.is-warn { background: #fffbeb; color: #92400e; }
+.ui-pill.is-bad  { background: #ffedea; color: #831c1e; }
+.ui-pill.is-info { background: #e7f1fb; color: #0a4a75; }
+/* A pill that opens something (e.g. the DHCP excluded-ranges list): same look, reads as clickable. */
+button.ui-pill { border: 0; font-family: inherit; cursor: pointer; background: #e7f1fb; color: #0a4a75; }
+button.ui-pill:hover { background: #d3e6f8; }
+button.ui-pill:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+/* A neutral tag for a short identity (server, zone). */
+.ui-tag { display: inline-block; padding: 1px 7px; font-size: 12px; font-weight: 600; border-radius: 4px;
+          background: var(--bg); color: var(--text); border: 1px solid var(--border); white-space: nowrap; }
+
+.ui-empty { padding: 28px 20px; text-align: center; font-size: 13px; color: var(--muted); }
+.ui-pager { display: inline-flex; align-items: center; gap: 8px; }
+
+/* Dialog: one overlay, one box, header / body / footer. */
+.ui-modal { position: fixed; inset: 0; z-index: 1500; display: flex; align-items: center; justify-content: center;
+            padding: 16px; background: rgba(15, 23, 42, .45); }
+.ui-modal[hidden] { display: none; }
+.ui-dialog { width: min(560px, 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column;
+             background: var(--white); color: var(--text); border-radius: 12px;
+             box-shadow: 0 20px 50px rgba(0, 0, 0, .25); overflow: hidden; }
+.ui-dialog.is-wide { width: min(1100px, 100%); }
+.ui-dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+                  padding: 16px 20px; border-bottom: 1px solid var(--border); }
+.ui-dialog-title { margin: 0; font-size: 16px; font-weight: 600; }
+.ui-dialog-sub { margin: 3px 0 0; font-size: 13px; color: var(--muted); }
+.ui-dialog-body { padding: 16px 20px; overflow: auto; }
+.ui-dialog-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px;
+                  border-top: 1px solid var(--border); }
+.ui-close { width: 32px; height: 32px; flex: none; font-size: 20px; line-height: 1; color: var(--muted);
+            background: transparent; border: 0; border-radius: 6px; cursor: pointer; }
+.ui-close:hover { background: var(--bg); color: var(--text); }
+
+/* Form fields: label above, hint or error below. */
+.ui-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+.ui-form-grid .is-full { grid-column: 1 / -1; }
+@media (max-width: 640px) { .ui-form-grid { grid-template-columns: minmax(0, 1fr); } }
+.ui-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ui-field > label { font-size: 13px; font-weight: 600; color: var(--text); }
+.ui-field > label .ui-opt { font-weight: 400; color: var(--muted); }
+.ui-hint { font-size: 12px; color: var(--muted); }
+.ui-error { padding: 8px 12px; font-size: 13px; color: #831c1e; background: #ffedea; border-radius: 6px; }
+
+/* Toast: bottom right, one at a time. */
+.ui-toast { position: fixed; right: 20px; bottom: 56px; z-index: 1600; max-width: min(440px, calc(100vw - 40px));
+            padding: 10px 14px; font-size: 13px; border-radius: 8px; color: #fff; background: #1f2d3d;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, .2); }
+.ui-toast[hidden] { display: none; }
+.ui-toast.is-ok { background: #247b50; }
+.ui-toast.is-bad { background: #c4242a; }
+.ui-toast.is-warn { background: #92400e; }
+
+/* Dark theme: the pale status tints become dark tints of the same hue. */
+html[data-theme="dark"] .ui-pill.is-good { background: rgba(115, 191, 105, .16); color: #9bd88f; }
+html[data-theme="dark"] .ui-pill.is-warn { background: rgba(255, 152, 48, .16); color: #ffb366; }
+html[data-theme="dark"] .ui-pill.is-bad  { background: rgba(242, 73, 92, .16); color: #ff8a97; }
+html[data-theme="dark"] .ui-pill.is-info { background: rgba(61, 113, 217, .18); color: #8fb2f0; }
+html[data-theme="dark"] .ui-stat .is-bad, html[data-theme="dark"] .ui-btn--danger { color: #ff8a97; }
+html[data-theme="dark"] .ui-stat .is-warn { color: #ffb366; }
+html[data-theme="dark"] .ui-error { background: rgba(242, 73, 92, .16); color: #ff8a97; }
+/* In a panel header the toolbar sits to the right of the tabs and keeps its
+ controls (and the count) on one line while there is room. */
+.ui-panel-head > .ui-toolbar { justify-content: flex-end; }
+.ui-panel-head > .ui-toolbar .ui-count { margin-left: 0; }
+
+/* Phone: the action buttons beside a page title wrap onto their own lines
+ instead of pushing the page sideways (page-header and the MDF header use
+ inline flex rows for them). */
+@media (max-width: 640px) {
+    .page-header > :not(.page-header-left):has(button, .btn, form),
+    .mdf-head, .mdf-actions { flex-wrap: wrap; }
+    .mdf-actions { flex-shrink: 1; max-width: 100%; }
+    .page-header > :not(.page-header-left):has(button, .btn, form) { display: flex !important; max-width: 100%; }
+    .page-header > :not(.page-header-left):has(button, .btn, form) > * { flex-shrink: 0; }
+}
+
+/* The asset pages keep their own header markup; give their titles the same
+ size as every other page title. */
+.asset-title, .batch-title, .apx-title { font-size: 22px !important; line-height: 1.25; }
