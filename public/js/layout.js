@@ -1067,16 +1067,22 @@
       securityDoors.forEach(function (d) {
         var z = alarmsVisible ? zoneForDoor(d.id) : null;
         var state = z ? z.state : 'normal';
-        var pin = mk('button', 'lay-security-door state-' + state);
+        var sourceClass = String(d.source || '').toLowerCase() === 'ocs' ? ' src-ocs' : '';
+        var pin = mk('button', 'lay-security-door' + sourceClass + (z && z.state === 'alarm' ? ' is-alarming' : '') +
+          (z && z.state === 'trouble' ? ' is-trouble' : '') + (z && z.state === 'bypass' ? ' is-bypass' : ''));
         pin.type = 'button';
         pin.dataset.doorId = d.id;
         pin.style.left = (Number(d.x) * W) + 'px';
         pin.style.top = (Number(d.y) * H) + 'px';
         pin.title = (d.name || 'Door') + (z ? ' · ' + z.state + ' · ' + (z.last_cid_desc || '') : '');
-        pin.appendChild(mk('span', 'lay-security-door-icon', '🚪'));
+        pin.appendChild(mk('i', 'fas fa-door-closed lay-security-door-icon'));
         pin.appendChild(mk('span', 'lay-security-label', d.name || 'Door'));
-        if (z) pin.appendChild(mk('span', 'lay-security-badge badge-' + z.state,
-          z.state === 'alarm' ? '!' : z.state === 'trouble' ? '⚒' : z.state === 'bypass' ? 'B' : '●'));
+        if (z) {
+          var badge = mk('span', 'lay-security-badge alarm-badge-mini' +
+            (z.state === 'alarm' ? ' badge-alarm' : z.state === 'trouble' ? ' badge-trouble' : ' badge-bypass'));
+          badge.innerHTML = '<i class="fas ' + (z.state === 'trouble' ? 'fa-wrench' : 'fa-bell') + '"></i>';
+          pin.appendChild(badge);
+        }
         pin.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); showSecurityDoor(d); });
         layer.appendChild(pin);
       });
@@ -1085,16 +1091,17 @@
     if (alarmsVisible) {
       securityZones.forEach(function (z) {
         if ((z.merged_on_plan && doorsVisible) || z.x == null || z.y == null) return;
-        var pin = mk('button', 'lay-security-alarm state-' + (z.state || 'normal'));
+        var stateClass = z.state === 'alarm' ? ' st-alarm' : z.state === 'trouble' ? ' st-trouble' : z.state === 'bypass' ? ' st-bypass' : '';
+        var pin = mk('button', 'lay-security-alarm' + stateClass);
         pin.type = 'button';
         pin.dataset.zoneId = z.id;
         pin.style.left = (Number(z.x) * W) + 'px';
         pin.style.top = (Number(z.y) * H) + 'px';
         pin.title = (z.name || 'Alarm zone') + ' · ' + z.state + ' · ' + (z.last_cid_desc || '');
         pin.appendChild(mk('span', 'lay-security-diamond'));
-        pin.appendChild(mk('span', 'lay-security-alarm-icon', z.state === 'trouble' ? '🔧' : z.state === 'bypass' ? '⛔' : z.state === 'alarm' ? '!' : '🔔'));
+        pin.appendChild(mk('i', 'fas ' + (z.state === 'trouble' ? 'fa-wrench' : 'fa-bell') + ' lay-security-alarm-icon'));
         if (z.state === 'trouble') pin.appendChild(mk('span', 'lay-security-fault', '!'));
-        pin.appendChild(mk('span', 'lay-security-label', z.name || ('Zone ' + z.zone_no)));
+        pin.appendChild(mk('span', 'lay-security-label', (z.state === 'trouble' ? '⚠ ' : '') + (z.name || ('Zone ' + z.zone_no))));
         pin.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); showSecurityZone(z); });
         layer.appendChild(pin);
       });
