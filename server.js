@@ -5,6 +5,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
+import https from 'https';
 import mqtt from 'mqtt';
 import layoutRouter from './layoutApi.js';
 import securityMapRouter from './securityMapApi.js';
@@ -167,6 +168,129 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
+
+// Camera server session: GET /login -> extract CSRF + session cookie -> POST /login.
+// Credentials and cookies remain server-side; never return them to the browser.
+const CAMERA_ORIGIN = (process.env.CAMERA_ORIGIN || 'https://10.69.22.130').replace(/\/+$/, '');
+const CAMERA_USERNAME = process.env.CAMERA_USERNAME || '';
+const CAMERA_PASSWORD = process.env.CAMERA_PASSWORD || '';
+const CAMERA_TLS_REJECT_UNAUTHORIZED = process.env.CAMERA_TLS_REJECT_UNAUTHORIZED !== 'false';
+let cameraCookies = new Map();
+let cameraSessionReady = false;
+let cameraLoginPromise = null;
+
+function cameraRequest(url, method = 'GET', headers = {}, body = null) {
+    return new Promise((resolve, reject) => {
+        const target = new URL(url);
+        const req = https.request(target, {
+            method, headers, timeout: 15000,
+            rejectUnauthorized: CAMERA_TLS_REJECT_UNAUTHORIZED
+        }, response => {
+            const chunks = [];
+            response.on('data', chunk => chunks.push(chunk));
+            response.on('end', () => resolve({
+                status: response.statusCode || 0,
+                headers: response.headers,
+                body: Buffer.concat(chunks)
+            }));
+        });
+        req.on('timeout', () => req.destroy(new Error('Camera server request timeout')));
+        req.on('error', reject);
+        if (body) req.write(body);
+        req.end();
+    });
+}
+
+function cameraStoreCookies(headers) {
+    const setCookies = headers['set-cookie'] || [];
+    for (const line of setCookies) {
+        const pair = String(line).split(';', 1)[0];
+        const idx = pair.indexOf('=');
+        if (idx <= 0) continue;
+        const name = pair.slice(0, idx).trim();
+        const value = pair.slice(idx + 1).trim();
+        if (!value) cameraCookies.delete(name);
+        else cameraCookies.set(name, value);
+    }
+}
+function cameraCookieHeader() {
+    return [...cameraCookies.entries()].map(([k, v]) => k + '=' + v).join('; ');
+}
+async function cameraLogin() {
+    if (!CAMERA_USERNAME || !CAMERA_PASSWORD) {
+        throw new Error('CAMERA_USERNAME/CAMERA_PASSWORD are not configured');
+    }
+    if (cameraLoginPromise) return cameraLoginPromise;
+    cameraLoginPromise = (async () => {
+        cameraCookies.clear();
+        const loginPage = await cameraRequest(CAMERA_ORIGIN + '/login');
+        cameraStoreCookies(loginPage.headers);
+        if (loginPage.status < 200 || loginPage.status >= 400) {
+            throw new Error('Camera GET /login returned HTTP ' + loginPage.status);
+        }
+        const html = loginPage.body.toString('utf8');
+        const tokenMatch = html.match(/<input\b(?=[^>]*\bname=["']csrf_token["'])(?=[^>]*\bvalue=["']([^"']+)["'])[^>]*>/i)
+            || html.match(/<input\b(?=[^>]*\bvalue=["']([^"']+)["'])(?=[^>]*\bname=["']csrf_token["'])[^>]*>/i);
+        const csrfToken = tokenMatch && (tokenMatch[1] || tokenMatch[2]);
+        if (!csrfToken) throw new Error('CSRF token was not found in camera login form');
+        const form = new URLSearchParams({
+            username: CAMERA_USERNAME,
+            password: CAMERA_PASSWORD,
+            csrf_token: csrfToken
+        }).toString();
+        const login = await cameraRequest(CAMERA_ORIGIN + '/login', 'POST', {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'Content-Length': Buffer.byteLength(form),
+            'Cookie': cameraCookieHeader(),
+            'Referer': CAMERA_ORIGIN + '/login',
+            'Origin': CAMERA_ORIGIN
+        }, form);
+        cameraStoreCookies(login.headers);
+        const responseText = login.body.toString('utf8').slice(0, 5000);
+        if (login.status < 200 || login.status >= 400 ||
+            /csrf token is missing|invalid csrf|incorrect.*password|invalid credentials/i.test(responseText) ||
+            !cameraCookies.has('session')) {
+            throw new Error('Camera login failed (HTTP ' + login.status + '); check credentials, CSRF and session cookie');
+        }
+        cameraSessionReady = true;
+        logger.success('Camera server session authenticated');
+    })().finally(() => { cameraLoginPromise = null; });
+    return cameraLoginPromise;
+}
+async function cameraFetchThumbnail(nvrIp, channelId) {
+    const url = CAMERA_ORIGIN + '/cameras/thumb/' + encodeURIComponent(nvrIp) + '/' + encodeURIComponent(channelId);
+    for (let attempt = 0; attempt < 2; attempt++) {
+        if (!cameraSessionReady) await cameraLogin();
+        const result = await cameraRequest(url, 'GET', { 'Cookie': cameraCookieHeader(), 'Accept': 'image/*' });
+        cameraStoreCookies(result.headers);
+        const type = String(result.headers['content-type'] || '');
+        if (result.status >= 200 && result.status < 300 && type.toLowerCase().startsWith('image/')) return result;
+        if (attempt === 0 && (result.status === 401 || result.status === 403 || type.includes('text/html'))) {
+            cameraSessionReady = false;
+            cameraCookies.clear();
+            continue;
+        }
+        throw new Error('Camera thumbnail returned HTTP ' + result.status + ' (' + (type || 'unknown content type') + ')');
+    }
+    throw new Error('Camera thumbnail authentication failed');
+}
+
+// Same-origin proxy keeps the camera session cookie out of browser JavaScript.
+app.get('/cameras/thumb/:nvrIp/:channelId', async (req, res) => {
+    const nvrIp = req.params.nvrIp, channelId = req.params.channelId;
+    if (!/^(?:\d{1,3}\.){3}\d{1,3}$/.test(nvrIp) || !/^\d+$/.test(channelId)) {
+        return res.status(400).json({ error: 'Invalid camera/channel identifier' });
+    }
+    try {
+        const image = await cameraFetchThumbnail(nvrIp, channelId);
+        res.set('Content-Type', image.headers['content-type'] || 'image/jpeg');
+        res.set('Cache-Control', 'private, max-age=10');
+        res.status(200).send(image.body);
+    } catch (err) {
+        logger.error('[camera-auth] Thumbnail proxy failed', err.message);
+        res.status(502).json({ error: 'Camera image is temporarily unavailable' });
+    }
+});
 app.use('/api/layout', layoutRouter(pool, logger, Q.getTimes?.camera));
 app.use('/api/security-map', securityMapRouter(securityMapPool, logger));
 app.get('/health', (req, res) => res.json({ ok: true, mqtt: mqttClient.connected, time: nowString() }));
