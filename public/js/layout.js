@@ -808,6 +808,29 @@
     el.card.appendChild(head);
     el.card.appendChild(tb);
 
+    // Chỉ tải ảnh snapshot khi camera đang ở trạng thái lỗi.
+    // Camera bình thường không tạo request thumbnail.
+    if (isBad(m)) {
+      var cameraChannels = parseMarkerChannels(m.channels);
+      if (cameraChannels.length) {
+        var cameraChannel = cameraChannels[0];
+        var preview = mk('div', 'lay-camera-error-preview');
+        preview.appendChild(mk('div', 'lay-camera-error-preview-title', 'Ảnh camera lỗi'));
+        var previewImage = mk('img', 'lay-camera-error-image');
+        previewImage.alt = (m.name || m.ip || 'Camera') + ' snapshot';
+        previewImage.loading = 'lazy';
+        previewImage.src = cameraThumbUrl(cameraChannel.nvr_ip, cameraChannel.channel_id);
+        previewImage.onerror = function () {
+          preview.classList.add('is-missing');
+          preview.appendChild(mk('div', 'lay-camera-error-preview-fallback',
+            'Không tải được ảnh camera. Kiểm tra dịch vụ /cameras/thumb/.'));
+          previewImage.remove();
+        };
+        preview.appendChild(previewImage);
+        el.card.appendChild(preview);
+      }
+    }
+
     if (m.ip) {
       var cp = mk('button', 'lay-btn lay-copy', t.copyIp);
 
@@ -1199,7 +1222,7 @@
           pin.appendChild(mk('i', 'fas fa-wrench lay-security-alarm-icon'));
         } else {
           var bell = mk('span', 'lay-security-alarm-icon');
-          bell.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+          bell.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 21h4" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M12 2v1" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>';
           pin.appendChild(bell);
         }
         if (z.state === 'trouble') pin.appendChild(mk('span', 'lay-security-fault', '!'));
