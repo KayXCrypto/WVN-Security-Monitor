@@ -1,49 +1,431 @@
-Node.js **v20.20.2** đáp ứng yêu cầu chạy module ESM, Axios và CookieJar. Vấn đề trong ảnh không phải do Node.js quá cũ mà do cách import hoặc phiên bản package `tough-cookie-agent`.
+Tôi sẽ tách riêng thành một chương trình Node.js để kiểm tra đúng 3 bước, không cần tích hợp vào WVN Security Monitor và không sửa server.js:
+1. Truy cập trang đăng nhập https://10.69.22.130/login, lấy CSRF token.
+2. Đăng nhập, lưu cookie session bằng CookieJar.
+3. Dùng cookie gọi API thumbnail, kiểm tra phản hồi và lưu ảnh ra file để mở xem.
+Chương trình sử dụng Node.js 20.20.2 và Axios. Nếu lỗi, nó sẽ ghi rõ đang lỗi ở bước đăng nhập, session hay lấy ảnh.
+1. Tạo thư mục test riêng
+Trên server hoặc máy Windows có thể truy cập camera server:
+mkdir camera-thumb-test
+cd camera-thumb-test
+npm init -y
+npm install axios@^1 tough-cookie@^4 axios-cookiejar-support@^5 cheerio@1.0.0
 
-Tôi đề xuất giữ Node.js 20.20.2 và dùng bộ thư viện sau:
 
-| Thư viện                | Phiên bản |
-| ----------------------- | --------- |
-| Node.js                 | 20.20.2   |
-| axios                   | 1.x       |
-| tough-cookie            | 4.x       |
-| axios-cookiejar-support | 5.x       |
-| cheerio                 | 1.0.0     |
+Tạo file test-camera-thumb.mjs.
+2. Code hoàn chỉnh
 
-**Thực hiện trên server:**
-
-```bash
-cd /var/www/dashboard
-
-npm uninstall tough-cookie-agent
-
-npm install axios@^1 tough-cookie@^4 \
-  axios-cookiejar-support@^5 cheerio@1.0.0
-```
-
-Kiểm tra import:
-
-```bash
-node --input-type=module -e "
 import axios from 'axios';
+import * as cheerio from 'cheerio';
 import { CookieJar } from 'tough-cookie';
 import { wrapper } from 'axios-cookiejar-support';
-import * as cheerio from 'cheerio';
-console.log('ALL MODULES OK');
-"
-```
+import https from 'node:https';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import readline from 'node:readline/promises';
 
-Kết quả mong đợi
+// ============================================================
+// CONFIGURATION
+// ============================================================
 
-```plaintext
-ALL MODULES OK
-```
+const CONFIG = {
+    BASE_URL: process.env.CAMERA_URL || 'https://10.69.22.130',
 
-Sau đó:
+    USERNAME: process.env.CAMERA_USERNAME || '',
+    PASSWORD: process.env.CAMERA_PASSWORD || '',
 
-```bash
-pm2 restart wvnsecurity-qas --update-env
-pm2 logs wvnsecurity-qas --lines 50
-```
+    // Ví dụ:
+    // /cameras/thumb/1/1
+    // hoặc /cameras/thumb/channel/id
+    THUMB_PATH: process.env.CAMERA_THUMB_PATH || '/cameras/thumb/1/1',
 
-**Tôi cần thêm nội dung&#x20;**`package.json`**&#x20;và 40 dòng đầu của&#x20;**`networkMonitorRouter.js`**&#x20;để xác định chính xác package gây lỗi, tránh sửa một lỗi import nhưng phát sinh lỗi khác.**
+    OUTPUT: './camera-thumb.jpg',
+
+    // Chỉ bật nếu server nội bộ dùng chứng chỉ tự ký.
+    ALLOW_INSECURE_TLS: process.env.ALLOW_INSECURE_TLS === '1'
+};
+
+// ============================================================
+// LOG
+// ============================================================
+
+function log(type, message) {
+    const time = new Date().toLocaleTimeString();
+    console.log(`[${time}] [${type}] ${message}`);
+}
+
+// ============================================================
+// HTTP CLIENT + COOKIE JAR
+// ============================================================
+
+const cookieJar = new CookieJar();
+
+const httpsAgent = new https.Agent({
+    rejectUnauthorized: !CONFIG.ALLOW_INSECURE_TLS
+});
+
+const http = wrapper(axios.create({
+    baseURL: CONFIG.BASE_URL,
+    jar: cookieJar,
+    withCredentials: true,
+    timeout: 20000,
+    maxRedirects: 5,
+    httpsAgent,
+    validateStatus: () => true
+}));
+
+// ============================================================
+// HELPERS
+// ============================================================
+
+function getFinalUrl(response) {
+    return response.request?.res?.responseUrl || '';
+}
+
+function isLoginPage(response) {
+    const finalUrl = getFinalUrl(response);
+    const body = typeof response.data === 'string'
+        ? response.data
+        : '';
+
+    return /\/login(?:[?#]|$)/i.test(finalUrl) ||
+        /name=["']password["']/i.test(body);
+}
+
+function getCsrfToken($) {
+    const selectors = [
+        'input[name="csrf_token"]',
+        'input[name="csrf"]',
+        'input[name="_csrf"]',
+        'input[name="csrfmiddlewaretoken"]',
+        'input[name="_token"]',
+        'meta[name="csrf-token"]'
+    ];
+
+    for (const selector of selectors) {
+        const element = $(selector).first();
+
+        if (element.length) {
+            const value =
+                element.attr('content') ||
+                element.val();
+
+            if (value) {
+                return {
+                    name: element.attr('name') || '_token',
+                    value
+                };
+            }
+        }
+    }
+
+    return null;
+}
+
+function getFormField($, type, fallback) {
+    const input = $(`input[type="${type}"]`).first();
+
+    return input.attr('name') || fallback;
+}
+
+// ============================================================
+// STEP 1: GET LOGIN PAGE
+// ============================================================
+
+async function getLoginPage() {
+    log('STEP 1', 'Requesting login page...');
+
+    const response = await http.get('/login', {
+        responseType: 'text',
+        headers: {
+            Accept: 'text/html'
+        }
+    });
+
+    log('HTTP', `GET /login: ${response.status}`);
+
+    if (response.status !== 200) {
+        throw new Error(`Cannot open login page: HTTP ${response.status}`);
+    }
+
+    const $ = cheerio.load(response.data);
+    const csrf = getCsrfToken($);
+
+    if (!csrf) {
+        await fs.writeFile('./login-page.html', response.data);
+        throw new Error(
+            'CSRF token not found. Saved login-page.html for inspection.'
+        );
+    }
+
+    const passwordField = getFormField(
+        $,
+        'password',
+        'password'
+    );
+
+    const usernameInput = $('input[type="text"], input[type="email"]')
+        .filter((_, el) => {
+            const name = ($(el).attr('name') || '').toLowerCase();
+            return name.includes('user') ||
+                name.includes('email') ||
+                name.includes('login');
+        })
+        .first();
+
+    const usernameField =
+        usernameInput.attr('name') || 'username';
+
+    // Giữ lại các hidden fields của form
+    const formData = {};
+
+    $('input[type="hidden"]').each((_, el) => {
+        const name = $(el).attr('name');
+        const value = $(el).attr('value') || '';
+
+        if (name) formData[name] = value;
+    });
+
+    formData[csrf.name] = csrf.value;
+
+    log('SUCCESS', `CSRF token found: ${csrf.name}`);
+    log('INFO', `Username field: ${usernameField}`);
+    log('INFO', `Password field: ${passwordField}`);
+
+    return {
+        $,
+        csrf,
+        usernameField,
+        passwordField,
+        formData
+    };
+}
+
+// ============================================================
+// STEP 2: LOGIN
+// ============================================================
+
+async function login() {
+    log('STEP 2', 'Starting login...');
+
+    if (!CONFIG.USERNAME || !CONFIG.PASSWORD) {
+        throw new Error(
+            'Please configure CAMERA_USERNAME and CAMERA_PASSWORD'
+        );
+    }
+
+    const page = await getLoginPage();
+
+    const form = {
+        ...page.formData,
+        [page.usernameField]: CONFIG.USERNAME,
+        [page.passwordField]: CONFIG.PASSWORD
+    };
+
+    const body = new URLSearchParams(form).toString();
+
+    const response = await http.post('/login', body, {
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            Referer: `${CONFIG.BASE_URL}/login`,
+            Origin: CONFIG.BASE_URL,
+            Accept: 'text/html,application/json'
+        },
+        responseType: 'text'
+    });
+
+    log('HTTP', `POST /login: ${response.status}`);
+
+    if (response.status >= 400) {
+        throw new Error(`Login HTTP error: ${response.status}`);
+    }
+
+    if (isLoginPage(response)) {
+        await fs.writeFile(
+            './login-response.html',
+            String(response.data)
+        );
+
+        throw new Error(
+            'Still redirected to login. Check credentials, form fields and CSRF.'
+        );
+    }
+
+    const cookies = await cookieJar.getCookies(CONFIG.BASE_URL);
+
+    log('INFO', `Cookies received: ${cookies.length}`);
+
+    if (cookies.length === 0) {
+        throw new Error('No cookies received after login');
+    }
+
+    for (const cookie of cookies) {
+        // Chỉ in tên cookie, không in giá trị bảo mật.
+        log('COOKIE', `${cookie.key}; domain=${cookie.domain}`);
+    }
+
+    log('SUCCESS', 'Login request completed');
+}
+
+// ============================================================
+// STEP 3: DOWNLOAD THUMBNAIL
+// ============================================================
+
+async function downloadThumbnail() {
+    log('STEP 3', `Requesting ${CONFIG.THUMB_PATH}`);
+
+    const response = await http.get(CONFIG.THUMB_PATH, {
+        responseType: 'arraybuffer',
+        headers: {
+            Accept: 'image/avif,image/webp,image/png,image/jpeg,image/*,*/*'
+        }
+    });
+
+    const contentType = String(
+        response.headers['content-type'] || ''
+    );
+
+    log('HTTP', `Thumbnail status: ${response.status}`);
+    log('INFO', `Content-Type: ${contentType}`);
+    log('INFO', `Content-Length: ${response.data?.byteLength || 0}`);
+
+    if (response.status !== 200) {
+        const body = Buffer.from(response.data || [])
+            .toString('utf8')
+            .slice(0, 500);
+
+        throw new Error(
+            `Thumbnail request failed: HTTP ${response.status}\n${body}`
+        );
+    }
+
+    if (!contentType.toLowerCase().startsWith('image/')) {
+        const body = Buffer.from(response.data)
+            .toString('utf8')
+            .slice(0, 500);
+
+        await fs.writeFile('./thumbnail-response.txt', body);
+
+        throw new Error(
+            `Response is not an image. Content-Type: ${contentType}`
+        );
+    }
+
+    const buffer = Buffer.from(response.data);
+
+    if (buffer.length < 100) {
+        throw new Error('Image response is unexpectedly small');
+    }
+
+    await fs.writeFile(CONFIG.OUTPUT, buffer);
+
+    log('SUCCESS', `Image saved: ${path.resolve(CONFIG.OUTPUT)}`);
+    log('SUCCESS', `Image size: ${buffer.length} bytes`);
+}
+
+// ============================================================
+// MAIN
+// ============================================================
+
+async function main() {
+    console.log('\n========================================');
+    console.log(' CAMERA LOGIN + THUMBNAIL TEST');
+    console.log('========================================\n');
+
+    log('INFO', `Camera server: ${CONFIG.BASE_URL}`);
+    log('INFO', `Thumbnail path: ${CONFIG.THUMB_PATH}`);
+
+    if (CONFIG.ALLOW_INSECURE_TLS) {
+        log('WARNING', 'TLS certificate verification is disabled');
+    }
+
+    try {
+        await login();
+        await downloadThumbnail();
+
+        console.log('\n========================================');
+        log('SUCCESS', 'ALL TESTS PASSED');
+        console.log('========================================\n');
+
+    } catch (error) {
+        console.error('\n========================================');
+        log('ERROR', error.message);
+        console.error('========================================\n');
+
+        process.exitCode = 1;
+    } finally {
+        httpsAgent.destroy();
+    }
+}
+
+main();
+
+
+
+3. Cấu hình và chạy thử
+Tôi khuyên bạn không ghi username/password trực tiếp trong code.
+Windows PowerShell
+$env:CAMERA_URL="https://10.69.22.130"
+$env:CAMERA_USERNAME="your_username"
+$env:CAMERA_PASSWORD="your_password"
+
+# Thay bằng đường dẫn thumbnail thực tế
+$env:CAMERA_THUMB_PATH="/cameras/thumb/1/1"
+
+# Chỉ bật nếu chứng chỉ nội bộ tự ký
+$env:ALLOW_INSECURE_TLS="1"
+
+node test-camera-thumb.mjs
+
+
+Linux
+export CAMERA_URL="https://10.69.22.130"
+export CAMERA_USERNAME="your_username"
+export CAMERA_PASSWORD="your_password"
+export CAMERA_THUMB_PATH="/cameras/thumb/1/1"
+
+# Chỉ bật trong mạng nội bộ khi cần test chứng chỉ tự ký
+export ALLOW_INSECURE_TLS=1
+
+node test-camera-thumb.mjs
+
+
+4. Kết quả mong đợi
+SUCCESS
+Login request completed
+
+[STEP 1] Requesting login page...
+[HTTP] GET /login: 200
+[SUCCESS] CSRF token found: csrf_token
+
+[STEP 2] Starting login...
+[HTTP] POST /login: 200
+[INFO] Cookies received: 1
+[COOKIE] session; domain=10.69.22.130
+[SUCCESS] Login request completed
+
+[STEP 3] Requesting /cameras/thumb/1/1
+[HTTP] Thumbnail status: 200
+[INFO] Content-Type: image/jpeg
+[SUCCESS] Image saved: camera-thumb.jpg
+
+[SUCCESS] ALL TESTS PASSED
+
+
+Đây là ví dụ kết quả mong đợi, không phải kết quả đã chạy trên máy camera của bạn.
+
+fptcamera.vn
+
+
+5. Nếu vẫn lỗi, gửi tôi kết quả nào?
+Kết quả	Ý nghĩa
+CSRF token not found	Chưa xác định đúng cấu trúc trang login
+Still redirected to login	Sai thông tin đăng nhập, field hoặc CSRF
+No cookies received	Server chưa tạo session cookie
+HTTP 401/403	Session không hợp lệ hoặc thiếu quyền
+Content-Type: text/html	Server trả trang HTML thay vì ảnh
+HTTP 200 image/jpeg	Lấy ảnh thành công
+Một chi tiết cần xác nhận: đường dẫn thumbnail thực tế của bạn có dạng nào?
+- /cameras/thumb/1/1
+- /cameras/thumb/channel/id (với channel và id là giá trị thực tế)
+- Hay một định dạng khác?
+Bạn gửi URL mẫu đã che thông tin nhạy cảm, tôi sẽ chỉnh chính xác phần gọi ảnh theo hệ thống camera của WVN.
