@@ -1,59 +1,15 @@
-Mình sẽ sửa `layout.js` để cả thẻ chi tiết camera (bình thường và lỗi) lẫn danh sách camera trong bảng alarm/door đều lấy ảnh qua `/api/camera-image`.
-
-Hiện `layout.js` đang lấy ảnh từ `/cameras/thumb/...` và chỉ tải ảnh cho camera lỗi. Bạn sửa **4 chỗ trong `layout.js`** như sau.
-
-**1. Thay hàm `cameraThumbUrl`**
+Vậy bạn không cần `cameraImage.js` (nếu đã thêm dòng `import` và `app.use` của nó thì xóa đi). Trong `layout.js` chỉ cần cho `cameraThumbUrl` gọi đúng route của bạn:
 
 ```js
   function cameraThumbUrl(nvrIp, channelId) {
-    return '/api/camera-image?nvr_ip=' + encodeURIComponent(nvrIp) +
+    return '/api/camera_image?nvr_ip=' + encodeURIComponent(nvrIp) +
       '&channel=' + encodeURIComponent(channelId) +
-      '&t=' + Math.floor(Date.now() / 60000); // ảnh mới mỗi phút
+      '&t=' + Math.floor(Date.now() / 60000);
   }
 ```
 
-**2. Trong `showCard`, thay toàn bộ khối `if (isBad(m)) { ... }`** (kể cả 2 dòng comment phía trên) bằng:
+Đoạn trên giả định route trong `server.js` là `app.get('/api/camera_image', ...)` và đọc `req.query.nvr_ip`, `req.query.channel`. Các chỗ sửa 2, 3, 4 ở trên vẫn giữ nguyên.
 
-```js
-    // Ảnh thumbnail cho mọi camera (bình thường và lỗi)
-    var cameraChannel = parseMarkerChannels(m.channels)[0];
-    if (cameraChannel && !m.planned) {
-      var preview = mk('div', 'lay-camera-error-preview');
-      preview.appendChild(mk('div', 'lay-camera-error-preview-title',
-        isBad(m) ? 'Ảnh camera lỗi' : 'Ảnh camera'));
+Lưu ý `camera_image` (gạch dưới) và `camera-image` (gạch ngang) là **hai đường dẫn khác nhau**. Lỗi 404 trong ảnh trước là khi gọi `/api/camera-image`, nên nếu route của bạn dùng gạch dưới thì đó có thể là nguyên nhân.
 
-      var src = cameraThumbUrl(cameraChannel.nvr_ip, cameraChannel.channel_id);
-      var previewImage = mk('img', 'lay-camera-error-image');
-      previewImage.alt = (m.name || m.ip || 'Camera') + ' snapshot';
-      previewImage.style.cssText = 'display:block;width:100%;height:auto;cursor:pointer';
-      previewImage.onclick = function () { window.open(src, '_blank', 'noopener'); };
-      previewImage.onerror = function () {
-        preview.classList.add('is-missing');
-        preview.appendChild(mk('div', 'lay-camera-error-preview-fallback',
-          'Không tải được ảnh camera.'));
-        previewImage.remove();
-      };
-      previewImage.src = src;
-
-      preview.appendChild(previewImage);
-      el.card.appendChild(preview);
-    }
-```
-
-**3. Vẫn trong `showCard`, ngay trước `el.card.innerHTML = '';`** thêm:
-
-```js
-    el.card.classList.remove('security-inspector');
-```
-
-**4. Ở đầu hàm `openSecurityCard`** thêm:
-
-```js
-    select(null); // bỏ chọn camera, tránh bị reload 15 giây ghi đè bảng alarm/door
-```
-
-Danh sách "Suggested nearby cameras" và "Linked cameras" dùng chung `cameraThumbUrl`, nên chỉ cần sửa chỗ 1 là có ảnh.
-
-Mình cũng cập nhật `cameraImage.js` để trình duyệt giữ ảnh 60 giây, tránh tải lại mỗi lần layout tự làm mới. Bạn **chép đè file này, khởi động lại Node, rồi nhấn Ctrl+F5**. Phần `layout.js` mình chưa chạy thử được.
-
-Camera offline có thể không trả về ảnh, khi đó thẻ sẽ hiện "Không tải được ảnh camera". Nếu camera đang online mà cũng vậy, mở tab Network và gửi mình mã lỗi của request `camera-image`.
+Nếu sửa xong vẫn không có ảnh, bạn gửi mình đoạn `app.get(...)` đó trong `server.js` để mình chỉnh URL và tên tham số cho khớp.
