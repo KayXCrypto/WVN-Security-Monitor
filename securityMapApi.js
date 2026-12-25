@@ -9,21 +9,8 @@ const routerFor = (pool, logger = console) => {
     if (!pool) return res.status(503).json({ ok: false, error: 'Security Map datasource is not configured' });
     try { await fn(req, res); }
     catch (e) {
-      // Keep the error handler safe even if a driver rejects without an Error object
-      // or the injected application logger is incomplete.
-      const detail = e && (e.stack || e.message)
-        ? String(e.stack || e.message)
-        : String(e);
-      try {
-        if (typeof logger?.error === 'function') logger.error('[security-map] ' + detail);
-        else console.error('[security-map] ' + detail);
-      } catch (logError) {
-        console.error('[security-map] logging failed:', logError?.message || logError);
-        console.error('[security-map] original error:', detail);
-      }
-      if (!res.headersSent) {
-        res.status(503).json({ ok: false, error: 'Security Map datasource unavailable' });
-      }
+      logger.error?.('[security-map] ' + e.message);
+      res.status(503).json({ ok: false, error: 'Security Map datasource unavailable' });
     }
   };
   const id = (v) => {
@@ -43,7 +30,7 @@ const routerFor = (pool, logger = console) => {
     if (!name) return requested;
 
     const byId = await pool.query(
-      "SELECT id, name, COALESCE(building, '') AS building FROM camera_map WHERE id = $1",
+      "SELECT id, name, COALESCE(building, '') AS building FROM itsec_camera_map WHERE id = $1",
       [requested]
     );
     const exact = byId.rows[0];
@@ -55,11 +42,11 @@ const routerFor = (pool, logger = console) => {
 
     const matches = await pool.query(
       building
-        ? `SELECT id FROM camera_map
+        ? `SELECT id FROM itsec_camera_map
            WHERE LOWER(name) = LOWER($1)
              AND LOWER(COALESCE(building, '')) = LOWER($2)
            ORDER BY id LIMIT 2`
-        : `SELECT id FROM camera_map
+        : `SELECT id FROM itsec_camera_map
            WHERE LOWER(name) = LOWER($1)
            ORDER BY id LIMIT 2`,
       building ? [name, building] : [name]
@@ -77,14 +64,14 @@ const routerFor = (pool, logger = console) => {
   async function lowBatteryPanels() {
     const q = await pool.query(`
       SELECT panel_mac, name, panel_ip, online, last_seen, last_keypad
-      FROM ip_alarm_panels
+      FROM itsec_ip_alarm_panels
       WHERE COALESCE(last_keypad, '') ILIKE '%LOBAT%'
       UNION
       SELECT p.panel_mac, p.name, p.panel_ip, p.online, p.last_seen, p.last_keypad
-      FROM ip_alarm_panels p
+      FROM itsec_ip_alarm_panels p
       JOIN (
         SELECT DISTINCT ON (panel_mac) panel_mac, qualifier
-        FROM ip_alarm_events
+        FROM itsec_ip_alarm_events
         WHERE cid_code IN ('302', '309')
         ORDER BY panel_mac, occurred_at DESC, id DESC
       ) e ON e.panel_mac = p.panel_mac
@@ -100,7 +87,7 @@ const routerFor = (pool, logger = console) => {
         SELECT md5(COALESCE(string_agg(
           id || ':' || state || ':' || COALESCE(EXTRACT(EPOCH FROM updated_at)::bigint::text, '0'),
           ',' ORDER BY id), '')) AS stamp
-        FROM ip_alarm_zones
+        FROM itsec_ip_alarm_zones
         WHERE state <> 'normal' OR map_id IS NOT NULL OR linked_door_id IS NOT NULL
       `),
       pool.query(`
@@ -109,10 +96,10 @@ const routerFor = (pool, logger = console) => {
                z.active_since, z.last_event_at, z.linked_door_id,
                d.name AS door_name, COALESCE(d.map_id, z.map_id) AS map_id,
                m.name AS map_name, m.building AS map_building, COALESCE(d.x, z.x) AS x, COALESCE(d.y, z.y) AS y
-        FROM ip_alarm_zones z
-        JOIN ip_alarm_panels p ON p.panel_mac = z.panel_mac
-        LEFT JOIN security_door d ON d.id = z.linked_door_id
-        LEFT JOIN camera_map m ON m.id = COALESCE(d.map_id, z.map_id)
+        FROM itsec_ip_alarm_zones z
+        JOIN itsec_ip_alarm_panels p ON p.panel_mac = z.panel_mac
+        LEFT JOIN itsec_security_door d ON d.id = z.linked_door_id
+        LEFT JOIN itsec_camera_map m ON m.id = COALESCE(d.map_id, z.map_id)
         WHERE z.state = 'alarm'
         ORDER BY z.active_since DESC NULLS LAST, z.id
       `),
@@ -140,19 +127,9 @@ const routerFor = (pool, logger = console) => {
     const q = await pool.query(`
       SELECT d.id, d.map_id, d.x, d.y, d.name, d.source, d.ext_ref,
              COALESCE(d.note, '') AS note,
-             COUNT(dc.id)::int AS camera_count,
-             COALESCE(
-               json_agg(json_build_object(
-                 'id', dc.id,
-                 'nvr_ip', dc.nvr_ip,
-                 'channel_id', dc.channel_id,
-                 'camera_name', dc.camera_name,
-                 'camera_ip', dc.camera_ip
-               ) ORDER BY dc.id) FILTER (WHERE dc.id IS NOT NULL),
-               '[]'::json
-             ) AS cameras
-      FROM security_door d
-      LEFT JOIN security_door_camera dc ON dc.door_id = d.id
+             COUNT(dc.id)::int AS camera_count
+      FROM itsec_security_door d
+      LEFT JOIN itsec_security_door_camera dc ON dc.door_id = d.id
       WHERE d.map_id = $1
       GROUP BY d.id
       ORDER BY d.name, d.id
@@ -173,15 +150,15 @@ const routerFor = (pool, logger = console) => {
                COALESCE(d.map_id, z.map_id) AS map_id,
                CASE WHEN d.map_id = $1 THEN d.x ELSE z.x END AS x,
                CASE WHEN d.map_id = $1 THEN d.y ELSE z.y END AS y
-        FROM ip_alarm_zones z
-        JOIN ip_alarm_panels p ON p.panel_mac = z.panel_mac
-        LEFT JOIN security_door d ON d.id = z.linked_door_id
+        FROM itsec_ip_alarm_zones z
+        JOIN itsec_ip_alarm_panels p ON p.panel_mac = z.panel_mac
+        LEFT JOIN itsec_security_door d ON d.id = z.linked_door_id
         WHERE z.map_id = $1 OR d.map_id = $1
         ORDER BY z.id
       `, [mapId]),
       lowBatteryPanels()
     ]);
-    const lowSet = new Set(low.rows.map((x) => x.panel_mac));
+    const lowSet = new Set(low.map((x) => x.panel_mac));
     res.json({
       ok: true,
       source_map_id: mapId,
@@ -192,7 +169,7 @@ const routerFor = (pool, logger = console) => {
         panel_low_battery: lowSet.has(x.panel_mac),
         merged_on_plan: !!(x.linked_door_id && Number(x.door_map_id) === mapId)
       })),
-      low_battery_panels: low.rows
+      low_battery_panels: low
     });
   }));
 
@@ -202,8 +179,8 @@ const routerFor = (pool, logger = console) => {
     const q = await pool.query(`
       SELECT e.id, e.occurred_at, e.cid_code, e.qualifier, e.category,
              e.description, e.simulated, e.ack_by, e.ack_at
-      FROM ip_alarm_events e
-      JOIN ip_alarm_zones z ON z.panel_mac = e.panel_mac AND z.zone_no = e.zone_no
+      FROM itsec_ip_alarm_events e
+      JOIN itsec_ip_alarm_zones z ON z.panel_mac = e.panel_mac AND z.zone_no = e.zone_no
       WHERE z.id = $1
       ORDER BY e.occurred_at DESC, e.id DESC
       LIMIT 30
