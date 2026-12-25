@@ -995,7 +995,7 @@
   function alarmKey(a) { return String(a.id) + ':' + String(a.active_since || ''); }
   function secEsc(v) {
     return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
-      return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
     });
   }
   function secTime(v) {
@@ -1014,25 +1014,29 @@
     table.appendChild(tr);
   }
   function cameraThumbUrl(nvrIp, channelId) {
-    return '/cameras/thumb/' + encodeURIComponent(nvrIp) + '/' + encodeURIComponent(channelId);
+    return '/cameras/thumb/' +
+      encodeURIComponent(nvrIp) + '/' +
+      encodeURIComponent(channelId);
   }
+
+
   function parseMarkerChannels(raw) {
     var out = [], re = /([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)\s+CH(\d+)/gi, m;
-    while ((m = re.exec(String(raw || ''))) !== null) out.push({ nvr_ip:m[1], channel_id:Number(m[2]) });
+    while ((m = re.exec(String(raw || ''))) !== null) out.push({ nvr_ip: m[1], channel_id: Number(m[2]) });
     return out;
   }
   function securityNearbyCameras(entity) {
     var x = Number(entity.x), y = Number(entity.y), linked = {};
-    (entity.cameras || []).forEach(function(c){ linked[String(c.nvr_ip)+':'+String(c.channel_id)] = true; });
-    return markers.filter(function(m){ return !m.planned && isFinite(Number(m.x)) && isFinite(Number(m.y)); })
-      .map(function(m){
+    (entity.cameras || []).forEach(function (c) { linked[String(c.nvr_ip) + ':' + String(c.channel_id)] = true; });
+    return markers.filter(function (m) { return !m.planned && isFinite(Number(m.x)) && isFinite(Number(m.y)); })
+      .map(function (m) {
         var channels = parseMarkerChannels(m.channels);
         if (!channels.length) return null;
-        var channel = channels[0], key = String(channel.nvr_ip)+':'+String(channel.channel_id);
+        var channel = channels[0], key = String(channel.nvr_ip) + ':' + String(channel.channel_id);
         if (linked[key]) return null;
-        var dx=Number(m.x)-x, dy=Number(m.y)-y;
-        return { marker:m, channel:channel, distance:Math.sqrt(dx*dx+dy*dy) };
-      }).filter(Boolean).sort(function(a,b){return a.distance-b.distance;}).slice(0,5);
+        var dx = Number(m.x) - x, dy = Number(m.y) - y;
+        return { marker: m, channel: channel, distance: Math.sqrt(dx * dx + dy * dy) };
+      }).filter(Boolean).sort(function (a, b) { return a.distance - b.distance; }).slice(0, 5);
   }
   function cameraCardHtml(camera, marker) {
     var nvr = camera.nvr_ip, ch = camera.channel_id;
@@ -1050,38 +1054,38 @@
     var cams = Array.isArray(entity.cameras) ? entity.cameras : [];
     var html = '<div class="lay-sec-section-title">LINKED CAMERAS (' + cams.length + ')</div>';
     if (!cams.length) html += '<div class="lay-sec-empty">No camera is linked to this door. Check suggested nearby cameras below.</div>';
-    else html += cams.map(function(c){
-      var m=markers.find(function(x){
-        return parseMarkerChannels(x.channels).some(function(ch){return ch.nvr_ip===c.nvr_ip && Number(ch.channel_id)===Number(c.channel_id);});
+    else html += cams.map(function (c) {
+      var m = markers.find(function (x) {
+        return parseMarkerChannels(x.channels).some(function (ch) { return ch.nvr_ip === c.nvr_ip && Number(ch.channel_id) === Number(c.channel_id); });
       });
-      return cameraCardHtml(c,m);
+      return cameraCardHtml(c, m);
     }).join('');
     html += '<div class="lay-sec-section-title lay-sec-suggest-title">SUGGESTED NEARBY CAMERAS</div>';
-    var near=securityNearbyCameras(entity);
+    var near = securityNearbyCameras(entity);
     if (!near.length) html += '<div class="lay-sec-empty">No nearby camera channels found on this floor.</div>';
-    else html += near.map(function(item){
-      var c={nvr_ip:item.channel.nvr_ip,channel_id:item.channel.channel_id,camera_name:item.marker.name,camera_ip:item.marker.ip};
-      return cameraCardHtml(c,item.marker);
+    else html += near.map(function (item) {
+      var c = { nvr_ip: item.channel.nvr_ip, channel_id: item.channel.channel_id, camera_name: item.marker.name, camera_ip: item.marker.ip };
+      return cameraCardHtml(c, item.marker);
     }).join('');
     return html;
   }
   function securityEventsPane(events) {
     if (!events || !events.length) return '<div class="lay-sec-empty">No event history available.</div>';
     return '<div class="lay-sec-section-title">RECENT EVENTS (' + events.length + ')</div>' +
-      events.map(function(e) {
+      events.map(function (e) {
         var restore = Number(e.qualifier) === 0;
-        return '<div class="lay-sec-event"><span class="lay-sec-event-icon ' + (restore?'restore':'') + '"><i class="fas ' + (restore?'fa-check':'fa-bolt') + '"></i></span>' +
+        return '<div class="lay-sec-event"><span class="lay-sec-event-icon ' + (restore ? 'restore' : '') + '"><i class="fas ' + (restore ? 'fa-check' : 'fa-bolt') + '"></i></span>' +
           '<div class="lay-sec-event-body"><strong>' + secEsc(e.description || e.cid_code || 'Event') + '</strong>' +
-          '<small>' + secEsc(e.cid_code || '') + (restore?' · Restore':'') + '</small></div><time>' + secEsc(secTime(e.occurred_at)) + '</time></div>';
+          '<small>' + secEsc(e.cid_code || '') + (restore ? ' · Restore' : '') + '</small></div><time>' + secEsc(secTime(e.occurred_at)) + '</time></div>';
       }).join('');
   }
   function switchSecurityCardTab(tab) {
     securityCardTab = tab;
     if (!el.card) return;
-    el.card.querySelectorAll('[data-sec-tab]').forEach(function(b) {
+    el.card.querySelectorAll('[data-sec-tab]').forEach(function (b) {
       b.classList.toggle('active', b.dataset.secTab === tab);
     });
-    el.card.querySelectorAll('[data-sec-pane]').forEach(function(p) {
+    el.card.querySelectorAll('[data-sec-pane]').forEach(function (p) {
       p.hidden = p.dataset.secPane !== tab;
     });
   }
@@ -1098,7 +1102,7 @@
     var sub = isDoor
       ? (String(entity.source || 'Security').toUpperCase() + ' · ' + (entity.ext_ref || 'No reader reference'))
       : ((entity.panel_name || 'IP Alarm panel') + ' · Zone ' + (entity.zone_no == null ? '—' : entity.zone_no) + ' · ' + (entity.panel_ip || entity.panel_mac || ''));
-    var html = '<div class="lay-sec-head ' + (state==='alarm'?'is-alarm':state==='trouble'?'is-trouble':'') + '">' +
+    var html = '<div class="lay-sec-head ' + (state === 'alarm' ? 'is-alarm' : state === 'trouble' ? 'is-trouble' : '') + '">' +
       '<div class="lay-sec-head-icon"><i class="fas ' + icon + '"></i></div><div class="lay-sec-head-title"><strong>' + secEsc(title) +
       '</strong><small>' + secEsc(sub) + '</small></div><span class="lay-sec-state ' + secEsc(state) + '">' + secEsc(secStatus(state)) +
       '</span><button type="button" class="lay-sec-close" aria-label="Close">×</button></div>';
@@ -1111,56 +1115,56 @@
         '</strong><small>' + secEsc(zone.last_cid_desc || 'Alarm state reported by panel') + '</small></div></div>';
     }
     html += '<div class="lay-sec-meta-grid">' +
-      '<div><small>' + (isDoor?'ACCESS SYSTEM':'PANEL') + '</small><strong>' + secEsc(isDoor?String(entity.source||'—').toUpperCase():(entity.panel_name||'—')) + '</strong></div>' +
-      '<div><small>' + (isDoor?'READER / REF':'PANEL IP') + '</small><strong>' + secEsc(isDoor?(entity.ext_ref||'—'):(entity.panel_ip||'—')) + '</strong></div>' +
+      '<div><small>' + (isDoor ? 'ACCESS SYSTEM' : 'PANEL') + '</small><strong>' + secEsc(isDoor ? String(entity.source || '—').toUpperCase() : (entity.panel_name || '—')) + '</strong></div>' +
+      '<div><small>' + (isDoor ? 'READER / REF' : 'PANEL IP') + '</small><strong>' + secEsc(isDoor ? (entity.ext_ref || '—') : (entity.panel_ip || '—')) + '</strong></div>' +
       '<div><small>LAST EVENT</small><strong>' + secEsc(secTime(zone && zone.last_event_at)) + '</strong></div>' +
-      '<div><small>LINKED CAMERAS</small><strong>' + secEsc(isDoor?(entity.camera_count||0):'—') + '</strong></div></div>';
+      '<div><small>LINKED CAMERAS</small><strong>' + secEsc(isDoor ? (entity.camera_count || 0) : '—') + '</strong></div></div>';
     html += '<div class="lay-sec-tabs" role="tablist">' +
-      '<button type="button" data-sec-tab="cams" class="active"><i class="fas fa-video"></i> Cameras <b>' + secEsc(isDoor?(entity.camera_count||0):0) + '</b></button>' +
+      '<button type="button" data-sec-tab="cams" class="active"><i class="fas fa-video"></i> Cameras <b>' + secEsc(isDoor ? (entity.camera_count || 0) : 0) + '</b></button>' +
       '<button type="button" data-sec-tab="events"><i class="fas fa-bolt"></i> Events</button>' +
       '<button type="button" data-sec-tab="evidence"><i class="fas fa-camera"></i> Evidence <b>0</b></button></div>' +
       '<div class="lay-sec-body"><section data-sec-pane="cams">' + securityCameraPane(entity) + '</section>' +
       '<section data-sec-pane="events" hidden><div class="lay-sec-loading">Loading event history…</div></section>' +
       '<section data-sec-pane="evidence" hidden><div class="lay-sec-empty"><i class="fas fa-camera"></i><strong>No evidence available</strong><small>Evidence records are not exposed by the current read-only Security Map API.</small></div></section></div>';
     el.card.innerHTML = html;
-    el.card.classList.add('open','security-inspector');
+    el.card.classList.add('open', 'security-inspector');
     el.card.querySelector('.lay-sec-close').onclick = closeSecurityCard;
-    el.card.querySelectorAll('[data-sec-tab]').forEach(function(b) {
-      b.onclick = function(){ switchSecurityCardTab(b.dataset.secTab); };
+    el.card.querySelectorAll('[data-sec-tab]').forEach(function (b) {
+      b.onclick = function () { switchSecurityCardTab(b.dataset.secTab); };
     });
-    el.card.querySelectorAll('.lay-sec-locate').forEach(function(b) {
-      b.onclick = function() {
-        var m=markers.find(function(x){ return String(x.id)===String(b.dataset.markerId); });
-        if(m) { closeSecurityCard(); focusMarker(m); }
+    el.card.querySelectorAll('.lay-sec-locate').forEach(function (b) {
+      b.onclick = function () {
+        var m = markers.find(function (x) { return String(x.id) === String(b.dataset.markerId); });
+        if (m) { closeSecurityCard(); focusMarker(m); }
       };
     });
-    el.card.querySelectorAll('.lay-sec-camera-thumb[data-preview-src]').forEach(function(b) {
-      b.onclick = function() {
+    el.card.querySelectorAll('.lay-sec-camera-thumb[data-preview-src]').forEach(function (b) {
+      b.onclick = function () {
         var w = window.open(b.dataset.previewSrc, '_blank', 'noopener');
         if (!w) { b.classList.add('preview-blocked'); }
       };
     });
     if (zone && zone.id != null) {
-      getJSON('/api/security-map/alarms/' + encodeURIComponent(zone.id) + '/events').then(function(j) {
+      getJSON('/api/security-map/alarms/' + encodeURIComponent(zone.id) + '/events').then(function (j) {
         if (token !== securityCardToken || !el.card.classList.contains('open')) return;
-        var pane=el.card.querySelector('[data-sec-pane="events"]');
-        if(pane) pane.innerHTML=securityEventsPane(j.events || []);
-      }).catch(function() {
-        if(token !== securityCardToken) return;
-        var pane=el.card.querySelector('[data-sec-pane="events"]');
-        if(pane) pane.innerHTML='<div class="lay-sec-empty">Unable to load event history.</div>';
+        var pane = el.card.querySelector('[data-sec-pane="events"]');
+        if (pane) pane.innerHTML = securityEventsPane(j.events || []);
+      }).catch(function () {
+        if (token !== securityCardToken) return;
+        var pane = el.card.querySelector('[data-sec-pane="events"]');
+        if (pane) pane.innerHTML = '<div class="lay-sec-empty">Unable to load event history.</div>';
       });
     } else {
-      var pane=el.card.querySelector('[data-sec-pane="events"]');
-      if(pane) pane.innerHTML='<div class="lay-sec-empty">No alarm zone is linked to this door.</div>';
+      var pane = el.card.querySelector('[data-sec-pane="events"]');
+      if (pane) pane.innerHTML = '<div class="lay-sec-empty">No alarm zone is linked to this door.</div>';
     }
-    el.card.onwheel = function(e){ e.stopPropagation(); };
+    el.card.onwheel = function (e) { e.stopPropagation(); };
   }
   function closeSecurityCard() {
     securityCardToken++;
     if (el.card) {
-      el.card.classList.remove('open','security-inspector');
-      el.card.innerHTML='';
+      el.card.classList.remove('open', 'security-inspector');
+      el.card.innerHTML = '';
     }
     securityCardEntity = null;
   }
@@ -1219,11 +1223,13 @@
         pin.title = (z.name || 'Alarm zone') + ' · ' + z.state + ' · ' + (z.last_cid_desc || '');
         pin.appendChild(mk('span', 'lay-security-diamond'));
         if (z.state === 'trouble') {
-          pin.appendChild(mk('i', 'fas fa-wrench lay-security-alarm-icon'));
+          pin.appendChild(
+            mk('i', 'fas fa-wrench lay-security-alarm-icon')
+          );
         } else {
-          var bell = mk('span', 'lay-security-alarm-icon');
-          bell.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 21h4" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M12 2v1" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>';
-          pin.appendChild(bell);
+          pin.appendChild(
+            mk('i', 'fas fa-bell lay-security-alarm-icon')
+          );
         }
         if (z.state === 'trouble') pin.appendChild(mk('span', 'lay-security-fault', '!'));
         pin.appendChild(mk('span', 'lay-security-label', (z.state === 'trouble' ? '⚠ ' : '') + (z.name || ('Zone ' + z.zone_no))));
@@ -1315,9 +1321,9 @@
       var Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return;
       if (!audioCtx) audioCtx = new Ctx();
-      if (audioCtx.state === 'suspended') audioCtx.resume().then(syncAlarmSiren).catch(function () {});
+      if (audioCtx.state === 'suspended') audioCtx.resume().then(syncAlarmSiren).catch(function () { });
       else syncAlarmSiren();
-    } catch (e) {}
+    } catch (e) { }
   }
 
   function focusActiveAlarm(a) {
@@ -1339,7 +1345,7 @@
     var target = plans.filter(function (p) {
       return Number(p.id) === Number(a.map_id) ||
         (String(p.name || '').toLowerCase() === String(a.map_name || '').toLowerCase() &&
-         String(p.building || '').toLowerCase() === String(a.map_building || '').toLowerCase());
+          String(p.building || '').toLowerCase() === String(a.map_building || '').toLowerCase());
     })[0];
     if (!target) {
       el.note.textContent = 'ALARM: ' + (a.door_name || a.name || 'Zone') + ' — không tìm thấy tầng tương ứng trong Camera Layout.';
