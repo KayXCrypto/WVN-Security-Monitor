@@ -1,201 +1,49 @@
-Ảnh log cho thấy hiện tại có **2 lỗi khác nhau**, không phải lỗi hiển thị ảnh ở frontend:
+Node.js **v20.20.2** đáp ứng yêu cầu chạy module ESM, Axios và CookieJar. Vấn đề trong ảnh không phải do Node.js quá cũ mà do cách import hoặc phiên bản package `tough-cookie-agent`.
 
-1. `NETWORK_MONITOR_USERNAME ... are not configured`: Node.js chưa nhận được biến môi trường tài khoản đăng nhập.
-2. `axios-cookiejar-support ... not supported for use with other http(s).Agent`: code đang truyền `https.Agent` riêng vào Axios, xung đột với cơ chế quản lý cookie của `axios-cookiejar-support`.
+Tôi đề xuất giữ Node.js 20.20.2 và dùng bộ thư viện sau:
 
-Lỗi thứ hai xuất hiện lặp lại vì mỗi lần Camera Layout yêu cầu ảnh thumb, backend lại gặp lỗi khởi tạo request.
+| Thư viện                | Phiên bản |
+| ----------------------- | --------- |
+| Node.js                 | 20.20.2   |
+| axios                   | 1.x       |
+| tough-cookie            | 4.x       |
+| axios-cookiejar-support | 5.x       |
+| cheerio                 | 1.0.0     |
 
-Mình sẽ xử lý theo hướng giữ nguyên CookieJar, nhưng thay cách tạo HTTPS Agent để tương thích với cơ chế lưu cookie.
-
-## **1. Sửa&#x20;**`networkMonitorRouter.js`
-
-Cách phù hợp là bỏ `axios-cookiejar-support` wrapper và dùng trực tiếp `http-cookie-agent` để tích hợp CookieJar với HTTPS.
-
-### **Thay phần import**
-
-```javascript
-import axios from 'axios';
-import * as cheerio from 'cheerio';
-import { CookieJar } from 'tough-cookie';
-import { HttpCookieAgent, HttpsCookieAgent } from 'http-cookie-agent';
-import fs from 'node:fs';
-import net from 'node:net';
-```
-
-Xóa:
-
-```javascript
-import { wrapper } from 'axios-cookiejar-support';
-import https from 'node:https';
-```
-
-### **Thay toàn bộ hàm&#x20;**`createClient()`
-
-```javascript
-function createClient() {
-    const jar = new CookieJar();
-
-    const tls = {
-        cookies: { jar },
-        rejectUnauthorized: true
-    };
-
-    if (CA_FILE) {
-        tls.ca = fs.readFileSync(CA_FILE);
-    }
-
-    return {
-        jar,
-        http: axios.create({
-            baseURL: BASE,
-            timeout: TIMEOUT_MS,
-            httpAgent: new HttpCookieAgent({
-                cookies: { jar }
-            }),
-            httpsAgent: new HttpsCookieAgent(tls),
-            maxRedirects: 5,
-            validateStatus: status => status >= 200 && status < 500
-        })
-    };
-}
-```
-
-### **Sửa hàm&#x20;**`login()`
-
-Thay:
-
-```javascript
-const candidate = createClient();
-```
-
-bằng:
-
-```javascript
-const candidate = createClient();
-const http = candidate.http;
-```
-
-Sau đó thay các lệnh:
-
-```javascript
-candidate.get(...)
-candidate.post(...)
-```
-
-thành:
-
-```javascript
-http.get(...)
-http.post(...)
-```
-
-Đoạn kiểm tra cookie thay bằng:
-
-```javascript
-const cookies = await candidate.jar.getCookies(BASE);
-
-const sessionCookie = cookies.find(
-    c => c.key.toLowerCase() === 'session'
-);
-
-if (!sessionCookie) {
-    throw new Error('Session cookie was not created');
-}
-
-client = candidate;
-loggedInAt = Date.now();
-```
-
-### **Sửa hàm&#x20;**`ensureLogin()`
-
-```javascript
-async function ensureLogin(force = false) {
-    if (
-        !force &&
-        client &&
-        Date.now() - loggedInAt < SESSION_MAX_AGE_MS
-    ) {
-        return client;
-    }
-
-    if (!loginPromise) {
-        loginPromise = login().finally(() => {
-            loginPromise = null;
-        });
-    }
-
-    return loginPromise;
-}
-```
-
-### **Sửa hàm&#x20;**`fetchThumbnail()`
-
-Thay:
-
-```javascript
-const response = await session.get(endpoint, {
-    responseType: 'arraybuffer',
-    headers: {
-        Accept: 'image/*'
-    }
-});
-```
-
-bằng:
-
-```javascript
-const response = await session.http.get(endpoint, {
-    responseType: 'arraybuffer',
-    headers: {
-        Accept: 'image/*'
-    }
-});
-```
-
-Các chỗ còn lại trong hàm giữ nguyên.
-
-## **2. Cài lại thư viện**
-
-Chạy:
+**Thực hiện trên server:**
 
 ```bash
-npm uninstall axios-cookiejar-support
-npm install axios cheerio tough-cookie http-cookie-agent
+cd /var/www/dashboard
+
+npm uninstall tough-cookie-agent
+
+npm install axios@^1 tough-cookie@^4 \
+  axios-cookiejar-support@^5 cheerio@1.0.0
 ```
 
-## **3. Khắc phục lỗi thiếu username/password**
+Kiểm tra import:
 
-Nếu chạy bằng PM2 trên Windows, mở PowerShell và cấu hình:
-
-```powershell
-$env:NETWORK_MONITOR_URL="https://10.69.22.130"
-$env:NETWORK_MONITOR_USERNAME="YOUR_USERNAME"
-$env:NETWORK_MONITOR_PASSWORD="YOUR_PASSWORD"
-
-pm2 restart all --update-env
+```bash
+node --input-type=module -e "
+import axios from 'axios';
+import { CookieJar } from 'tough-cookie';
+import { wrapper } from 'axios-cookiejar-support';
+import * as cheerio from 'cheerio';
+console.log('ALL MODULES OK');
+"
 ```
 
-Thay tài khoản bằng thông tin thực tế, không gửi mật khẩu lên GitHub.
-
-Nếu dùng PM2 ecosystem, nên lưu các biến này trong môi trường chạy service thay vì chỉ khai báo tạm trong một cửa sổ PowerShell.
-
-## **4. Kiểm tra sau khi sửa**
-
-| Kiểm tra        | Kết quả mong muốn           |
-| --------------- | --------------------------- |
-| Biến môi trường | Đã cấu hình                 |
-| GET `/login`    | HTTP 200                    |
-| Tìm CSRF        | Có token                    |
-| POST `/login`   | Có session cookie           |
-| GET ảnh thumb   | HTTP 200                    |
-| Content-Type    | `image/jpeg` hoặc `image/*` |
-
-**Lưu ý quan trọng:** Code trên xử lý xung đột Agent và CookieJar. Nếu sau đó vẫn lỗi đăng nhập, cần kiểm tra tên trường CSRF, tên cookie session và cấu trúc form thực tế của trang `10.69.22.130/login`. Không nên mặc định server luôn dùng cookie tên `session`.
-
-Bạn gửi tiếp cho tôi ảnh log sau khi sửa hoặc kết quả gọi:
+Kết quả mong đợi
 
 ```plaintext
-GET /cameras/thumb/10.69.22.130/1
+ALL MODULES OK
 ```
 
-Tôi sẽ dựa vào HTTP status và lỗi thực tế để xử lý tiếp, không thay đổi phần Camera Layout hay Door đang hoạt động.
+Sau đó:
+
+```bash
+pm2 restart wvnsecurity-qas --update-env
+pm2 logs wvnsecurity-qas --lines 50
+```
+
+**Tôi cần thêm nội dung&#x20;**`package.json`**&#x20;và 40 dòng đầu của&#x20;**`networkMonitorRouter.js`**&#x20;để xác định chính xác package gây lỗi, tránh sửa một lỗi import nhưng phát sinh lỗi khác.**
