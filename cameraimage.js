@@ -46,9 +46,11 @@ export default function cameraImageRouter(logger, options = {}) {
 
     const router = express.Router();
 
+    // GET /api/camera-image?nvr_ip=...&channel=...
     // GET /api/camera-image/:nvrIp/:cameraId
-    router.get('/:nvrIp/:cameraId', async (req, res) => {
-        const { nvrIp, cameraId } = req.params;
+    router.get(['/', '/:nvrIp/:cameraId'], async (req, res) => {
+        const nvrIp = String(req.params.nvrIp || req.query.nvr_ip || '').trim();
+        const cameraId = String(req.params.cameraId || req.query.channel || '').trim();
 
         // Chỉ nhận IPv4 + số kênh, tránh chèn đường dẫn lạ sang API nội bộ
         if (!net.isIPv4(nvrIp) || !/^\d{1,4}$/.test(cameraId)) {
