@@ -5,11 +5,13 @@ import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
-import https from 'https';
 import mqtt from 'mqtt';
 import layoutRouter from './layoutApi.js';
 import securityMapRouter from './securityMapApi.js';
+import { signToken, verifyToken } from './authToken.js';
 import ldap from 'ldapjs';
+import { Agent } from 'undici';
+
 
 process.env.TZ = 'Asia/Ho_Chi_Minh';
 
@@ -28,6 +30,13 @@ const logger = {
     error: (msg, err = '') => console.error(`[${ts()}] ? ERROR: ${msg}`, err)
 };
 
+const cameraAgent = new Agent({
+    connect: {
+        rejectUnauthorized: false,
+        timeout: 10000
+    }
+});
+
 // ===========================================================================
 // 2. CONFIG
 // ===========================================================================
@@ -41,7 +50,7 @@ try {
 }
 
 const Q = config.queries || {};
-const TOPIC = config.mqtt?.baseTopic || 'wvn/security';      // ph?i kh?p v?i index.html
+const TOPIC = config.mqtt?.baseTopic || 'wvn/security_qas';      // ph?i kh?p v?i index.html
 const MQTT_URL = process.env.MQTT_URL || config.mqtt?.url || 'mqtt://localhost:1883';
 const SYNC_INTERVAL_MS = 30 * 1000;
 
@@ -58,9 +67,6 @@ const DASHBOARD_KEYS = Object.keys(Q.dashboard || {});
 // ---------------------------------------------------------------------------
 const CAMERA_TABLE = 'itsec_camera_offline';
 
-const DEFAULT_EXCEPTION_SQL =
-    `UPDATE ${CAMERA_TABLE} SET excludecamera = $1, excludeupdatedate = $2 WHERE nvr_ip = $3 AND nvr_cameraid = $4`;
-
 // Camera b?t thu?ng: excludecreatedate ch? ghi l?n d?u (khi chua có), các l?n sau ch? s?a remark
 //
 // Tr?ng thái (c?t status): '0' = offline, '1' = bình thu?ng, các giá tr? khác = b? che / b? xoay / màn hình den / màn hình tr?ng.
@@ -70,25 +76,87 @@ const STATUS_OFFLINE = '0';
 const STATUS_RESOLVED = '1';
 
 
-// D?ng câu UPDATE cho camera b?t thu?ng.
-//   first   : true = chua có excludecreatedate -> ghi luôn excludecreatedate
-//   resolve : true = chuy?n status sang '1' (ch? v?i camera không ph?i offline)
-//   byIp    : true = tìm theo c?t ipaddress (d? phòng khi nvr_ip + nvr_cameraid không kh?p)
-function cameraUpdate(first, resolve, byIp, v) {
-    const sets = ['excludecamera = $1'];
-    const params = [v.remark];
-    if (first) { sets.push(`excludecreatedate = $${params.length + 1}`); params.push(v.now); }
-    if (resolve) sets.push(`status = CASE WHEN status::text <> '${STATUS_OFFLINE}' THEN '${STATUS_RESOLVED}' ELSE status END`);
-
-    let where;
-    if (byIp) {
-        params.push(v.ip);
-        where = `ipaddress = $${params.length}`;
-    } else {
-        params.push(v.nvrIp, v.camId);
-        where = `nvr_ip = $${params.length - 1} AND nvr_cameraid = $${params.length}`;
+// Các cách kh?p b?n ghi camera, th? l?n lu?t cho d?n khi có dòng (n = s? th? t? tham s? d?u tiên c?a m?nh d? WHERE)
+//   1) nvr_ip + nvr_cameraid  (so sánh dúng ki?u d? li?u c?a c?t)
+//   2) nhu 1) nhung so sánh d?ng ch? dã TRIM (khác kho?ng tr?ng / ki?u c?t)
+//   3) ipaddress              (IP camera)
+//   4) nvr_ip + name          (tên camera)
+const MATCHERS = [
+    {
+        name: 'nvr_ip + nvr_cameraid', ok: v => v.nvrIp && v.camId,
+        where: n => `nvr_ip = $${n} AND nvr_cameraid = $${n + 1}`, args: v => [v.nvrIp, v.camId]
+    },
+    {
+        name: 'nvr_ip + nvr_cameraid (text, trim)', ok: v => v.nvrIp && v.camId,
+        where: n => `TRIM(nvr_ip::text) = TRIM($${n}::text) AND TRIM(nvr_cameraid::text) = TRIM($${n + 1}::text)`, args: v => [v.nvrIp, v.camId]
+    },
+    {
+        name: 'ipaddress', ok: v => !!v.ip,
+        where: n => `TRIM(ipaddress::text) = TRIM($${n}::text)`, args: v => [v.ip]
+    },
+    {
+        name: 'nvr_ip + name', ok: v => v.nvrIp && v.name,
+        where: n => `TRIM(nvr_ip::text) = TRIM($${n}::text) AND TRIM(name::text) = TRIM($${n + 1}::text)`, args: v => [v.nvrIp, v.name]
     }
-    return { sql: `UPDATE ${CAMERA_TABLE} SET ${sets.join(', ')} WHERE ${where}`, params };
+];
+
+// C?p nh?t 1 camera: th? t?ng cách kh?p. Tr? v? { rowCount, matchedBy } ho?c { error } (kèm l?i SQL cu?i cùng n?u có)
+async function updateCameraRow(action, v) {
+    const resolve = action === 'update_camera_abnormal' && v.remark !== null;   // có nguyên nhân -> status = '1' (tr? offline)
+    let lastErr = null;
+
+    for (const m of MATCHERS) {
+        if (!m.ok(v)) continue;
+        try {
+            const mArgs = m.args(v);
+            const check = await pool.query(
+                `SELECT excludecreatedate FROM ${CAMERA_TABLE} WHERE ${m.where(1)} LIMIT 1`, mArgs);
+            if (!check.rows.length) {
+                logger.warn(`${CAMERA_TABLE}: không có dòng kh?p theo [${m.name}]`);
+                continue;
+            }
+
+            const params = [v.remark];
+            const sets = ['excludecamera = $1'];
+            if (action === 'update_exception') {
+                sets.push(`excludeupdatedate = $${params.push(v.now)}`);
+            } else {
+                // excludecreatedate ch? ghi l?n d?u
+                if (!check.rows[0].excludecreatedate) sets.push(`excludecreatedate = $${params.push(v.now)}`);
+                if (resolve) {
+                    sets.push(`status = CASE WHEN status::text <> '${STATUS_OFFLINE}' THEN '${STATUS_RESOLVED}' ELSE status END`);
+                }
+            }
+
+            const r = await pool.query(
+                `UPDATE ${CAMERA_TABLE} SET ${sets.join(', ')} WHERE ${m.where(params.length + 1)}`,
+                params.concat(mArgs));
+            logger.info(`UPDATE ${CAMERA_TABLE} theo [${m.name}] rows=${r.rowCount} | resolve=${resolve}`);
+            if (r.rowCount) return { rowCount: r.rowCount, matchedBy: m.name };
+        } catch (err) {
+            lastErr = err;
+            logger.error(`Kh?p theo [${m.name}] l?i`, err.message);
+        }
+    }
+    return { error: lastErr ? lastErr.message : null };
+}
+
+// Khi không kh?p dòng nào: l?y vài dòng g?n gi?ng d? bi?t d? li?u th?t dang luu th? nào
+async function describeMissing(v) {
+    try {
+        const total = await pool.query(`SELECT COUNT(*)::int AS n FROM ${CAMERA_TABLE}`);
+        const near = await pool.query(
+            `SELECT nvr_ip::text AS nvr_ip, nvr_cameraid::text AS nvr_cameraid, ipaddress::text AS ipaddress, name
+               FROM ${CAMERA_TABLE}
+              WHERE TRIM(ipaddress::text) = TRIM($1::text) OR nvr_ip::text LIKE $2
+              LIMIT 3`,
+            [v.ip || '', String(v.nvrIp || '') + '%']);
+        const rows = near.rows.map(r => `[${r.nvr_ip} | ${r.nvr_cameraid} | ${r.ipaddress} | ${r.name}]`).join(' ');
+        logger.warn(`${CAMERA_TABLE} có ${total.rows[0].n} dòng. Dòng g?n gi?ng: ${rows || '(không có)'}`);
+        return `${CAMERA_TABLE} có ${total.rows[0].n} dòng; dòng g?n gi?ng: ${rows || 'không có'}`;
+    } catch (err) {
+        return `không d?c du?c ${CAMERA_TABLE}: ${err.message}`;
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -124,25 +192,6 @@ const pool = new Pool({
 });
 pool.on('error', err => logger.error('Unexpected PG pool error', err.message));
 
-// Separate read-only connection to Network Monitor Security Map.
-// Set SECURITY_MAP_DB_PASSWORD in the service environment; no credentials are stored in Git.
-const securityMapPool = process.env.SECURITY_MAP_DB_PASSWORD
-    ? new Pool({
-        host: process.env.SECURITY_MAP_DB_HOST || '10.69.22.130',
-        port: Number(process.env.SECURITY_MAP_DB_PORT || 5432),
-        database: process.env.SECURITY_MAP_DB_NAME || 'network_monitor',
-        user: process.env.SECURITY_MAP_DB_USER || 'otkanban',
-        password: process.env.SECURITY_MAP_DB_PASSWORD,
-        ssl: process.env.SECURITY_MAP_DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
-        max: 4,
-        idleTimeoutMillis: 30000,
-        connectionTimeoutMillis: 5000,
-        options: '-c timezone=Asia/Ho_Chi_Minh'
-    })
-    : null;
-securityMapPool?.on('error', err => logger.error('Security Map read-only PG pool error', err.message));
-if (!securityMapPool) logger.warn('Security Map layer disabled: SECURITY_MAP_DB_PASSWORD is not configured');
-
 // ---- LDAP ----
 function authenticateLDAP(username, password) {
     return new Promise((resolve) => {
@@ -168,131 +217,8 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
-
-// Camera server session: GET /login -> extract CSRF + session cookie -> POST /login.
-// Credentials and cookies remain server-side; never return them to the browser.
-const CAMERA_ORIGIN = (process.env.CAMERA_ORIGIN || 'https://10.69.22.130').replace(/\/+$/, '');
-const CAMERA_USERNAME = process.env.CAMERA_USERNAME || '';
-const CAMERA_PASSWORD = process.env.CAMERA_PASSWORD || '';
-const CAMERA_TLS_REJECT_UNAUTHORIZED = process.env.CAMERA_TLS_REJECT_UNAUTHORIZED !== 'false';
-let cameraCookies = new Map();
-let cameraSessionReady = false;
-let cameraLoginPromise = null;
-
-function cameraRequest(url, method = 'GET', headers = {}, body = null) {
-    return new Promise((resolve, reject) => {
-        const target = new URL(url);
-        const req = https.request(target, {
-            method, headers, timeout: 15000,
-            rejectUnauthorized: CAMERA_TLS_REJECT_UNAUTHORIZED
-        }, response => {
-            const chunks = [];
-            response.on('data', chunk => chunks.push(chunk));
-            response.on('end', () => resolve({
-                status: response.statusCode || 0,
-                headers: response.headers,
-                body: Buffer.concat(chunks)
-            }));
-        });
-        req.on('timeout', () => req.destroy(new Error('Camera server request timeout')));
-        req.on('error', reject);
-        if (body) req.write(body);
-        req.end();
-    });
-}
-
-function cameraStoreCookies(headers) {
-    const setCookies = headers['set-cookie'] || [];
-    for (const line of setCookies) {
-        const pair = String(line).split(';', 1)[0];
-        const idx = pair.indexOf('=');
-        if (idx <= 0) continue;
-        const name = pair.slice(0, idx).trim();
-        const value = pair.slice(idx + 1).trim();
-        if (!value) cameraCookies.delete(name);
-        else cameraCookies.set(name, value);
-    }
-}
-function cameraCookieHeader() {
-    return [...cameraCookies.entries()].map(([k, v]) => k + '=' + v).join('; ');
-}
-async function cameraLogin() {
-    if (!CAMERA_USERNAME || !CAMERA_PASSWORD) {
-        throw new Error('CAMERA_USERNAME/CAMERA_PASSWORD are not configured');
-    }
-    if (cameraLoginPromise) return cameraLoginPromise;
-    cameraLoginPromise = (async () => {
-        cameraCookies.clear();
-        const loginPage = await cameraRequest(CAMERA_ORIGIN + '/login');
-        cameraStoreCookies(loginPage.headers);
-        if (loginPage.status < 200 || loginPage.status >= 400) {
-            throw new Error('Camera GET /login returned HTTP ' + loginPage.status);
-        }
-        const html = loginPage.body.toString('utf8');
-        const tokenMatch = html.match(/<input\b(?=[^>]*\bname=["']csrf_token["'])(?=[^>]*\bvalue=["']([^"']+)["'])[^>]*>/i)
-            || html.match(/<input\b(?=[^>]*\bvalue=["']([^"']+)["'])(?=[^>]*\bname=["']csrf_token["'])[^>]*>/i);
-        const csrfToken = tokenMatch && (tokenMatch[1] || tokenMatch[2]);
-        if (!csrfToken) throw new Error('CSRF token was not found in camera login form');
-        const form = new URLSearchParams({
-            username: CAMERA_USERNAME,
-            password: CAMERA_PASSWORD,
-            csrf_token: csrfToken
-        }).toString();
-        const login = await cameraRequest(CAMERA_ORIGIN + '/login', 'POST', {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'Content-Length': Buffer.byteLength(form),
-            'Cookie': cameraCookieHeader(),
-            'Referer': CAMERA_ORIGIN + '/login',
-            'Origin': CAMERA_ORIGIN
-        }, form);
-        cameraStoreCookies(login.headers);
-        const responseText = login.body.toString('utf8').slice(0, 5000);
-        if (login.status < 200 || login.status >= 400 ||
-            /csrf token is missing|invalid csrf|incorrect.*password|invalid credentials/i.test(responseText) ||
-            !cameraCookies.has('session')) {
-            throw new Error('Camera login failed (HTTP ' + login.status + '); check credentials, CSRF and session cookie');
-        }
-        cameraSessionReady = true;
-        logger.success('Camera server session authenticated');
-    })().finally(() => { cameraLoginPromise = null; });
-    return cameraLoginPromise;
-}
-async function cameraFetchThumbnail(nvrIp, channelId) {
-    const url = CAMERA_ORIGIN + '/cameras/thumb/' + encodeURIComponent(nvrIp) + '/' + encodeURIComponent(channelId);
-    for (let attempt = 0; attempt < 2; attempt++) {
-        if (!cameraSessionReady) await cameraLogin();
-        const result = await cameraRequest(url, 'GET', { 'Cookie': cameraCookieHeader(), 'Accept': 'image/*' });
-        cameraStoreCookies(result.headers);
-        const type = String(result.headers['content-type'] || '');
-        if (result.status >= 200 && result.status < 300 && type.toLowerCase().startsWith('image/')) return result;
-        if (attempt === 0 && (result.status === 401 || result.status === 403 || type.includes('text/html'))) {
-            cameraSessionReady = false;
-            cameraCookies.clear();
-            continue;
-        }
-        throw new Error('Camera thumbnail returned HTTP ' + result.status + ' (' + (type || 'unknown content type') + ')');
-    }
-    throw new Error('Camera thumbnail authentication failed');
-}
-
-// Same-origin proxy keeps the camera session cookie out of browser JavaScript.
-app.get('/cameras/thumb/:nvrIp/:channelId', async (req, res) => {
-    const nvrIp = req.params.nvrIp, channelId = req.params.channelId;
-    if (!/^(?:\d{1,3}\.){3}\d{1,3}$/.test(nvrIp) || !/^\d+$/.test(channelId)) {
-        return res.status(400).json({ error: 'Invalid camera/channel identifier' });
-    }
-    try {
-        const image = await cameraFetchThumbnail(nvrIp, channelId);
-        res.set('Content-Type', image.headers['content-type'] || 'image/jpeg');
-        res.set('Cache-Control', 'private, max-age=10');
-        res.status(200).send(image.body);
-    } catch (err) {
-        logger.error('[camera-auth] Thumbnail proxy failed', err.message);
-        res.status(502).json({ error: 'Camera image is temporarily unavailable' });
-    }
-});
 app.use('/api/layout', layoutRouter(pool, logger, Q.getTimes?.camera));
-app.use('/api/security-map', securityMapRouter(securityMapPool, logger));
+app.use('/api/security-map', securityMapRouter(pool, logger));
 app.get('/health', (req, res) => res.json({ ok: true, mqtt: mqttClient.connected, time: nowString() }));
 
 // --- H? tr? so sánh m?t kh?u (hi?n chua dùng vì dang nh?p qua LDAP) ---
@@ -431,60 +357,42 @@ function resolveReadQuery(action, type, id) {
 //                            camera b? che / xoay / den / tr?ng có nguyên nhân -> status = '1'
 // ---------------------------------------------------------------------------
 async function handleUpdate(action, p) {
-    const { nvr_ip, nvr_cameraid, ipaddress, remark } = p;
-    if (!nvr_ip || nvr_cameraid === undefined || nvr_cameraid === null || nvr_cameraid === '') {
-        return { success: false, error: 'Missing nvr_ip or nvr_cameraid' };
+    const { nvr_ip, nvr_cameraid, ipaddress, name, remark } = p;
+    if (!nvr_ip && !ipaddress) {
+        return { success: false, error: 'Missing nvr_ip / ipaddress' };
     }
 
-    const remarkVal = (typeof remark === 'string' && remark.trim() !== '') ? remark.trim() : null;
-    const camId = String(nvr_cameraid);
-    const ip = ipaddress ? String(ipaddress) : '';
-    const now = new Date();
-    logger.info(`${action} params: nvr_ip=${nvr_ip}, nvr_cameraid=${camId}, ip=${ip}, remark=${remarkVal === null ? '(empty)' : 'có n?i dung'}`);
+    const v = {
+        remark: (typeof remark === 'string' && remark.trim() !== '') ? remark.trim() : null,
+        now: new Date(),
+        nvrIp: nvr_ip ? String(nvr_ip).trim() : '',
+        camId: (nvr_cameraid === undefined || nvr_cameraid === null) ? '' : String(nvr_cameraid).trim(),
+        ip: ipaddress ? String(ipaddress).trim() : '',
+        name: name ? String(name).trim() : ''
+    };
+    logger.info(`${action} params: nvr_ip=${v.nvrIp}, nvr_cameraid=${v.camId}, ip=${v.ip}, name=${v.name}, remark=${v.remark === null ? '(empty)' : 'có n?i dung'}`);
 
-    if (action === 'update_exception') {
-        const sql = Q.update?.exception || DEFAULT_EXCEPTION_SQL;
-        const r = await pool.query(sql, [remarkVal, now, nvr_ip, camId]);
-        if (!r.rowCount) {
-            return { success: false, error: `Không tìm th?y camera d? c?p nh?t (nvr_ip=${nvr_ip}, nvr_cameraid=${camId})` };
-        }
-        return { success: true, rowCount: r.rowCount };
+    if (action !== 'update_exception' && action !== 'update_camera_abnormal') {
+        return { success: false, error: `${action} is not supported` };
     }
 
-    if (action === 'update_camera_abnormal') {
-        // Ch? chuy?n status sang '1' khi có ghi nguyên nhân (xóa ghi chú thì không d?i status)
-        const resolve = remarkVal !== null;
-
-        // Th? kh?p theo nvr_ip + nvr_cameraid tru?c, không kh?p thì th? theo ipaddress
-        for (const byIp of (ip ? [false, true] : [false])) {
-            try {
-                const checkSql = byIp
-                    ? `SELECT excludecreatedate FROM ${CAMERA_TABLE} WHERE ipaddress = $1 LIMIT 1`
-                    : `SELECT excludecreatedate FROM ${CAMERA_TABLE} WHERE nvr_ip = $1 AND nvr_cameraid = $2 LIMIT 1`;
-                const check = await pool.query(checkSql, byIp ? [ip] : [nvr_ip, camId]);
-                if (!check.rows.length) {
-                    logger.warn(`${CAMERA_TABLE}: không có dòng kh?p (${byIp ? 'ip=' + ip : 'nvr_ip=' + nvr_ip + ', cam=' + camId})`);
-                    continue;
-                }
-
-                const first = !check.rows[0].excludecreatedate;   // l?n d?u: ghi c? excludecreatedate
-                const { sql, params } = cameraUpdate(first, resolve, byIp, { remark: remarkVal, now, ip, nvrIp: nvr_ip, camId });
-                const r = await pool.query(sql, params);
-                logger.info(`UPDATE ${CAMERA_TABLE} (${byIp ? 'theo ip' : 'theo nvr+cam'}) rows=${r.rowCount} | resolve=${resolve}`);
-                if (r.rowCount) return { success: true, rowCount: r.rowCount };
-            } catch (err) {
-                // Ví d?: c?t status / ipaddress không t?n t?i -> báo l?i th?t ra giao di?n
-                if (!byIp) throw err;
-                logger.error('Update by ip failed', err.message);
-            }
-        }
-        return {
-            success: false,
-            error: `Không tìm th?y camera trong ${CAMERA_TABLE} (nvr_ip=${nvr_ip}, nvr_cameraid=${camId}, ip=${ip || '-'})`
-        };
+    // N?u config.json khai báo câu UPDATE riêng cho popup Ngo?i l? thì dùng dúng câu dó (tham s?: remark, th?i di?m, nvr_ip, nvr_cameraid)
+    if (action === 'update_exception' && Q.update?.exception) {
+        const r = await pool.query(Q.update.exception, [v.remark, v.now, v.nvrIp, v.camId]);
+        return r.rowCount
+            ? { success: true, rowCount: r.rowCount }
+            : { success: false, error: `Không tìm th?y camera d? c?p nh?t (nvr_ip=${v.nvrIp}, nvr_cameraid=${v.camId})` };
     }
 
-    return { success: false, error: `${action} is not supported` };
+    const result = await updateCameraRow(action, v);
+    if (result.rowCount) return { success: true, rowCount: result.rowCount, matchedBy: result.matchedBy };
+
+    const hint = await describeMissing(v);
+    return {
+        success: false,
+        error: `Không tìm th?y camera trong ${CAMERA_TABLE} (nvr_ip=${v.nvrIp}, nvr_cameraid=${v.camId}, ip=${v.ip || '-'}, name=${v.name || '-'}). ` +
+            (result.error ? `L?i SQL: ${result.error}. ` : '') + hint
+    };
 }
 
 mqttClient.on('message', async (topic, message) => {
@@ -605,6 +513,7 @@ app.post('/api/login', async (req, res) => {
         return res.json({
             success: true,
             message: 'Login successful',
+            token: signToken({ empid: user.empid }),   // dùng cho các API ch?nh s?a (upload layout, g?n c?a t?)
             user: {
                 empid: user.empid,
                 username: user.username,
@@ -620,6 +529,87 @@ app.post('/api/login', async (req, res) => {
 });
 
 // =================================================
+// Camera image: LDAP-protected proxy to the camera image service.
+// Camera IP is used only to locate nvr_ip + channel in itsec_camera_health.
+// =================================================
+app.get('/api/camera-image', async (req, res) => {
+    try {
+        const token = verifyToken(String(req.headers['x-auth-token'] || ''));
+        if (!token) return res.status(401).json({ success: false, message: 'Login required' });
+
+        const nvrIp = String(req.query.nvr_ip || '').trim().slice(0, 64);
+        const channelId = String(req.query.channel || '').trim().slice(0, 64);
+        if (!nvrIp || !channelId) {
+            return res.status(400).json({ success: false, message: 'Missing NVR IP / Channel' });
+        }
+
+        const result = await pool.query(
+            `SELECT nvr_ip, channel_id
+               FROM itsec_camera_health
+              WHERE nvr_ip = $1
+                AND channel_id = $2
+              LIMIT 1`,
+            [nvrIp, channelId]
+        );
+
+        if (!result.rows.length) {
+            return res.status(404).json({ success: false, message: 'Camera channel not found in itsec_camera_health' });
+        }
+
+        const row = result.rows[0];
+        console.log(row)
+        const sourceNvr = String(row.nvr_ip || '').trim();
+        const channel = String(row.channel_id || '').trim();
+        if (!sourceNvr || !channel) {
+            return res.status(404).json({ success: false, message: 'Camera NVR IP / channel is empty' });
+        }
+
+        const imageUrl = `https://10.69.240.130/api/v1/camera-image/${encodeURIComponent(sourceNvr)}/${encodeURIComponent(channel)}`;
+        const imageResponse = await fetch(imageUrl, {
+            method: 'GET',
+            headers: {
+                'Accept': '*/*',
+                'X-API-Key': 'camimg_Lfh3Zr7dxhO-qko7P182Q-_wGJsblYeB'
+            },
+            dispatcher: cameraAgent,
+            redirect: 'follow',
+            signal: AbortSignal.timeout(15000),
+            redirect: 'follow'
+        });
+        console.log(imageResponse)
+
+        if (!imageResponse.ok) {
+            logger.warn(`Camera image service returned HTTP ${imageResponse.status}`, imageUrl);
+            return res.status(502).json({
+                success: false,
+                message: `Camera image service returned HTTP ${imageResponse.status}`
+            });
+        }
+
+        const contentType = imageResponse.headers.get('content-type') || 'image/jpeg';
+        if (!contentType.toLowerCase().startsWith('image/')) {
+            logger.warn('Camera image service returned non-image content', contentType);
+            return res.status(502).json({ success: false, message: 'Camera image service did not return an image' });
+        }
+
+        const imageBuffer = Buffer.from(await imageResponse.arrayBuffer());
+        if (!imageBuffer.length) {
+            return res.status(502).json({ success: false, message: 'Camera image service returned an empty image' });
+        }
+
+        res.set({
+            'Content-Type': contentType,
+            'Cache-Control': 'private, no-store',
+            'X-Content-Type-Options': 'nosniff'
+        });
+        return res.send(imageBuffer);
+    } catch (err) {
+        logger.error('camera-image failed', err.message);
+        return res.status(502).json({ success: false, message: 'Cannot load image from camera service' });
+    }
+});
+
+// =================================================
 // API s? lu?ng b?n ghi theo tr?ng thái x? lý (làm m?i bi?u d? mini ngay sau khi s?a ? popup)
 // =================================================
 app.get('/api/process/counts', async (req, res) => {
@@ -631,10 +621,36 @@ app.get('/api/process/counts', async (req, res) => {
     }
 });
 
+// =================================================
+// Ki?m tra ng?m quy?n ch?nh s?a theo mã nhân viên (dashboard dùng d? ?n c?t ? tru?c khi dang nh?p)
+// Ch? ph?c v? vi?c ?n / hi?n giao di?n. Vi?c luu d? li?u v?n ph?i dang nh?p (LDAP) và ki?m tra ? server.
+// Quy?n = emptype là 'admin' ho?c 'user_admin' trong itsec_itcontactlist (gi?ng /api/login)
+// =================================================
+app.get('/api/can-edit', async (req, res) => {
+    try {
+        const empid = String(req.query.empid || '').trim();
+        if (!/^[A-Za-z0-9._-]{1,50}$/.test(empid)) {
+            return res.json({ success: true, canEdit: false });
+        }
+        const r = await pool.query(
+            `SELECT 1
+               FROM itsec_itcontactlist
+              WHERE LOWER(empid) = LOWER($1)
+                AND emptype in ('admin','user_admin')
+              LIMIT 1`,
+            [empid]
+        );
+        res.json({ success: true, canEdit: r.rows.length > 0 });
+    } catch (err) {
+        logger.error('can-edit failed', err.message);
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
 // ===========================================================================
 // 7. KH?I CH?Y / T?T
 // ===========================================================================
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 3001;
 const server = app.listen(PORT, () => {
     console.log('\n' + '='.repeat(50));
     logger.success(`?? SERVER RUNNING ON http://localhost:${PORT}`);
@@ -650,7 +666,6 @@ async function shutdown() {
     server.close();
     mqttClient.end(true);
     await pool.end().catch(() => { });
-    await securityMapPool?.end().catch(() => { });
     process.exit(0);
 }
 process.on('SIGINT', shutdown);
