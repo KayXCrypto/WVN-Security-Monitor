@@ -1,603 +1,575 @@
-Tôi đã kiểm tra hai file. Có một lỗi quan trọng trong `networkMonitorRouter.js` hiện tại:
+thêm hàm camera_image để lấy ảnh thumb curl -k -H "X-API-Key: camimg_Lfh3Zr7dxhO-qko7P182Q-_wGJsblYeB" "https://10.69.22.130/api/v1/camera-image/10.69.248.215/14" -o 215-14-live.jpg: import express from 'express';
+import cors from 'cors';
+import pkg from 'pg';
+import path from 'path';
+import crypto from 'crypto';
+import { fileURLToPath } from 'url';
+import fs from 'fs';
+import mqtt from 'mqtt';
+import layoutRouter from './layoutApi.js';
+import doorLayoutRouter from './doorLayoutApi.js';
+import { signToken } from './authToken.js';
+import ldap from 'ldapjs';
 
-```javascript
-if (!sessionCookie) {
-    throw new Error('Session cookie was not created');
-}
-```
+process.env.TZ = 'Asia/Ho_Chi_Minh';
 
-Biến `sessionCookie` chưa được khai báo. Ngoài ra, phương pháp `http-cookie-agent` hiện tại khác với phương pháp đã chạy thành công trên máy test.
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const { Pool } = pkg;
 
-Tôi sẽ thống nhất sử dụng đúng phương pháp đã kiểm chứng:
+// ===========================================================================
+// 1. LOGGER
+// ===========================================================================
+const ts = () => new Date().toLocaleString();
+const logger = {
+    info: (msg, data = '') => console.log(`[${ts()}] â„¹ï¸ INFO: ${msg}`, data),
+    success: (msg, data = '') => console.log(`[${ts()}] âœ… SUCCESS: ${msg}`, data),
+    warn: (msg, data = '') => console.warn(`[${ts()}] âš ï¸ WARN: ${msg}`, data),
+    error: (msg, err = '') => console.error(`[${ts()}] âŒ ERROR: ${msg}`, err)
+};
 
-- `axios-cookiejar-support` + `tough-cookie`.
-- Không dùng `HttpCookieAgent`, `HttpsCookieAgent` hoặc `https.Agent`.
-- Tự lấy CSRF token từ `csrf_token`.
-- Gửi đúng hai trường `username`, `password` và CSRF.
-- Kiểm tra cookie `session`.
-- Dùng chung session cho các request thumbnail.
-- Tự đăng nhập lại khi session hết hạn.
-
-**Trong&#x20;**`server.js`**, vị trí mount router của bạn đã đúng.** Không cần thay đổi luồng MQTT, PostgreSQL, LDAP, Camera Layout hoặc Security Map.
-
-## **1. File&#x20;**`networkMonitorRouter.js`**&#x20;— thay toàn bộ nội dung**
-
-```javascript
-
-import axios from 'axios';
-import * as cheerio from 'cheerio';
-import { CookieJar } from 'tough-cookie';
-import { wrapper } from 'axios-cookiejar-support';
-import net from 'node:net';
-
-// ============================================================
-// CONFIGURATION
-// ============================================================
-
-const BASE = (
-    process.env.NETWORK_MONITOR_URL || 'https://10.69.22.130'
-).replace(/\/+$/, '');
-
-const USER = process.env.NETWORK_MONITOR_USERNAME || '';
-const PASS = process.env.NETWORK_MONITOR_PASSWORD || '';
-
-const SESSION_MAX_AGE_MS = 30 * 60 * 1000;
-const TIMEOUT_MS = 60000;
-
-// ============================================================
-// LOGGER
-// ============================================================
-
-function log(logger, type, message, data = '') {
-    if (type === 'error') {
-        logger.error(`[Network Monitor] ${message}`, data);
-    } else if (type === 'success') {
-        logger.success(`[Network Monitor] ${message}`, data);
-    } else {
-        logger.info(`[Network Monitor] ${message}`, data);
-    }
+// ===========================================================================
+// 2. CONFIG
+// ===========================================================================
+let config;
+try {
+    config = JSON.parse(fs.readFileSync(path.join(__dirname, 'config.json'), 'utf8'));
+    logger.success('Loaded config.json');
+} catch (err) {
+    logger.error('Could not read config.json', err.message);
+    process.exit(1);
 }
 
-// ============================================================
-// ROUTER
-// ============================================================
-
-export default function networkMonitorRouter(express, logger) {
-    const router = express.Router();
-
-    let client = null;
-    let loggedInAt = 0;
-    let loginPromise = null;
-
-    // --------------------------------------------------------
-    // 1. AXIOS + COOKIE JAR
-    // Không sử dụng http-cookie-agent hoặc https.Agent.
-    // --------------------------------------------------------
-
-    function createClient() {
-        const jar = new CookieJar();
-
-        const http = wrapper(axios.create({
-            baseURL: BASE,
-            jar,
-            withCredentials: true,
-            timeout: TIMEOUT_MS,
-            maxRedirects: 5,
-            validateStatus: status =>
-                status >= 200 && status < 500
-        }));
-
-        return { jar, http };
-    }
-
-    // --------------------------------------------------------
-    // 2. KIỂM TRA TRANG LOGIN
-    // --------------------------------------------------------
-
-    function isLoginPage(response) {
-        const finalUrl =
-            response.request?.res?.responseUrl || '';
-
-        const body = typeof response.data === 'string'
-            ? response.data
-            : '';
-
-        const urlIsLogin = /\/login(?:[?#]|$)/i.test(finalUrl);
-
-        const containsLoginForm =
-            /name=["']password["']/i.test(body) &&
-            /name=["']csrf_token["']/i.test(body);
-
-        return urlIsLogin || containsLoginForm;
-    }
-
-    // --------------------------------------------------------
-    // 3. ĐĂNG NHẬP
-    // --------------------------------------------------------
-
-    async function login() {
-        if (!USER || !PASS) {
-            throw new Error(
-                'Missing NETWORK_MONITOR_USERNAME or NETWORK_MONITOR_PASSWORD'
-            );
-        }
-
-        const candidate = createClient();
-        const http = candidate.http;
-
-        // GET login page
-        log(logger, 'info', 'Requesting login page');
-
-        const page = await http.get('/login', {
-            responseType: 'text',
-            headers: {
-                Accept: 'text/html'
-            }
-        });
-
-        log(
-            logger,
-            'info',
-            `GET /login returned HTTP ${page.status}`
-        );
-
-        if (page.status !== 200) {
-            throw new Error(
-                `GET /login failed: HTTP ${page.status}`
-            );
-        }
-
-        // Parse CSRF
-        const $ = cheerio.load(page.data);
-
-        const csrf = $('input[name="csrf_token"]').val();
-
-        if (typeof csrf !== 'string' || !csrf) {
-            throw new Error('CSRF token not found');
-        }
-
-        log(logger, 'success', 'CSRF token found');
-
-        // Gửi đúng field đã xác nhận qua test thực tế
-        const form = new URLSearchParams({
-            username: USER,
-            password: PASS,
-            csrf_token: csrf
-        });
-
-        // POST login
-        const response = await http.post(
-            '/login',
-            form.toString(),
-            {
-                headers: {
-                    'Content-Type':
-                        'application/x-www-form-urlencoded',
-                    Referer: `${BASE}/login`,
-                    Origin: BASE,
-                    Accept: 'text/html,application/json'
-                },
-                responseType: 'text'
-            }
-        );
-
-        log(
-            logger,
-            'info',
-            `POST /login returned HTTP ${response.status}`
-        );
-
-        if (response.status >= 400 || isLoginPage(response)) {
-            throw new Error(
-                `Login rejected: HTTP ${response.status}`
-            );
-        }
-
-        // Kiểm tra cookie
-        const cookies = await candidate.jar.getCookies(BASE);
-
-        log(
-            logger,
-            'info',
-            `Cookies received: ${cookies.length}`
-        );
-
-        // Cookie session đã xác nhận từ chương trình test
-        const sessionCookie = cookies.find(
-            cookie => cookie.key.toLowerCase() === 'session'
-        );
-
-        if (!sessionCookie) {
-            throw new Error(
-                'Session cookie was not created'
-            );
-        }
-
-        // Chỉ ghi tên cookie, không ghi giá trị cookie
-        log(
-            logger,
-            'info',
-            `Session cookie received: ${sessionCookie.key}`
-        );
-
-        client = candidate;
-        loggedInAt = Date.now();
-
-        log(
-            logger,
-            'success',
-            'Camera server session authenticated'
-        );
-
-        return client;
-    }
-
-    // --------------------------------------------------------
-    // 4. SESSION MANAGER
-    // --------------------------------------------------------
-
-    async function ensureLogin(force = false) {
-        const sessionAge = Date.now() - loggedInAt;
-
-        if (
-            !force &&
-            client &&
-            sessionAge < SESSION_MAX_AGE_MS
-        ) {
-            return client;
-        }
-
-        // Chỉ cho phép một tiến trình login tại một thời điểm
-        if (!loginPromise) {
-            loginPromise = login().finally(() => {
-                loginPromise = null;
-            });
-        }
-
-        return loginPromise;
-    }
-
-    // --------------------------------------------------------
-    // 5. DOWNLOAD THUMBNAIL
-    // --------------------------------------------------------
-
-    async function fetchThumbnail(ip, channelId) {
-        const endpoint =
-            `/cameras/thumb/${encodeURIComponent(ip)}/` +
-            `${encodeURIComponent(channelId)}`;
-
-        for (let attempt = 0; attempt < 2; attempt++) {
-            const session = await ensureLogin(attempt === 1);
-
-            const response = await session.http.get(endpoint, {
-                responseType: 'arraybuffer',
-                headers: {
-                    Accept: 'image/*'
-                }
-            });
-
-            const contentType = String(
-                response.headers['content-type'] || ''
-            ).toLowerCase();
-
-            const body = Buffer.from(response.data || []);
-
-            const finalUrl =
-                response.request?.res?.responseUrl || '';
-
-            const redirectedToLogin =
-                /\/login(?:[?#]|$)/i.test(finalUrl);
-
-            const html =
-                contentType.includes('text/html') ||
-                body.subarray(0, 256)
-                    .toString('utf8')
-                    .toLowerCase()
-                    .includes('<!doctype html');
-
-            // Session hết hạn hoặc bị chuyển về login
-            if (
-                response.status === 401 ||
-                response.status === 403 ||
-                redirectedToLogin ||
-                html
-            ) {
-                if (attempt === 0) {
-                    log(
-                        logger,
-                        'warn',
-                        'Session expired. Re-authenticating...'
-                    );
-
-                    client = null;
-                    loggedInAt = 0;
-
-                    continue;
-                }
-
-                throw new Error(
-                    'Session authentication failed after retry'
-                );
-            }
-
-            if (response.status !== 200) {
-                throw new Error(
-                    `Thumbnail returned HTTP ${response.status}`
-                );
-            }
-
-            if (!contentType.startsWith('image/')) {
-                throw new Error(
-                    `Expected image but received ${contentType || 'unknown'}`
-                );
-            }
-
-            if (!body.length) {
-                throw new Error('Thumbnail response is empty');
-            }
-
-            return {
-                body,
-                contentType
-            };
-        }
-
-        throw new Error('Unable to retrieve thumbnail');
-    }
-
-    // --------------------------------------------------------
-    // 6. THUMBNAIL PROXY
-    // GET /cameras/thumb/:nvrIp/:channelId
-    // --------------------------------------------------------
-
-    router.get(
-        '/cameras/thumb/:nvrIp/:channelId',
-        async (req, res) => {
-            const { nvrIp, channelId } = req.params;
-
-            if (
-                net.isIP(nvrIp) !== 4 ||
-                !/^\d{1,6}$/.test(channelId)
-            ) {
-                return res.status(400).json({
-                    success: false,
-                    message: 'Invalid camera IP or channel ID'
-                });
-            }
-
-            try {
-                const image = await fetchThumbnail(
-                    nvrIp,
-                    channelId
-                );
-
-                res.set({
-                    'Content-Type': image.contentType,
-                    'Content-Length': image.body.length,
-                    'Cache-Control': 'private, no-store',
-                    'X-Content-Type-Options': 'nosniff'
-                });
-
-                return res.status(200).send(image.body);
-
-            } catch (err) {
-                log(
-                    logger,
-                    'error',
-                    'Thumbnail proxy failed',
-                    err.message
-                );
-
-                return res.status(502).json({
-                    success: false,
-                    message: 'Camera thumbnail unavailable'
-                });
-            }
-        }
-    );
-
-    // --------------------------------------------------------
-    // 7. STATUS API
-    // --------------------------------------------------------
-
-    router.get('/network-monitor/status', (_req, res) => {
-        res.json({
-            success: true,
-            configured: Boolean(USER && PASS),
-            sessionActive: Boolean(
-                client &&
-                Date.now() - loggedInAt < SESSION_MAX_AGE_MS
-            ),
-            sessionAge: client
-                ? Math.floor((Date.now() - loggedInAt) / 1000)
-                : null
-        });
-    });
-
-    // --------------------------------------------------------
-    // 8. MANUAL LOGIN API
-    // Dùng để kiểm tra login mà không cần tải ảnh
-    // --------------------------------------------------------
-
-    router.post('/network-monitor/login', async (_req, res) => {
+const Q = config.queries || {};
+const TOPIC = config.mqtt?.baseTopic || 'wvn/security_qas'; // pháº£i khá»›p vá»›i index.html
+const MQTT_URL = process.env.MQTT_URL || config.mqtt?.url || 'mqtt://localhost:1883';
+const SYNC_INTERVAL_MS = 30 * 1000;
+
+// CÃ¡c tháº» trÃªn dashboard láº¥y trá»±c tiáº¿p tá»« config.queries.dashboard (thÃªm tháº» má»›i chá»‰ cáº§n sá»­a config).
+// Má»—i tháº» cÃ³ thá»ƒ cÃ³ nhiá»u cÃ¢u SQL, má»—i cÃ¢u tráº£ vá» cá»™t "count":
+// camera: abnormal (offline), normal, covered (bá»‹ che), rotated, black, white, exception ...
+const DASHBOARD_KEYS = Object.keys(Q.dashboard || {});
+
+// ---------------------------------------------------------------------------
+// CÃ¢u UPDATE ghi chÃº camera.
+// - Ghi Ä‘Ã¨ Ä‘Æ°á»£c báº±ng config.queries.update.exception / .camera_abnormal
+// - Náº¿u config khÃ´ng cÃ³ thÃ¬ dÃ¹ng cÃ¢u máº·c Ä‘á»‹nh bÃªn dÆ°á»›i (giá»‘ng báº£n server cÅ©)
+// Tham sá»‘ luÃ´n theo thá»© tá»±: $1 = remark, $2 = thá»i Ä‘iá»ƒm cáº­p nháº­t, $3 = nvr_ip, $4 = nvr_cameraid
+// ---------------------------------------------------------------------------
+const CAMERA_TABLE = 'itsec_camera_offline_test';
+
+// Camera báº¥t thÆ°á»ng: excludecreatedate chá»‰ ghi láº§n Ä‘áº§u (khi chÆ°a cÃ³), cÃ¡c láº§n sau chá»‰ sá»­a remark
+//
+// Tráº¡ng thÃ¡i (cá»™t status): '0' = offline, '1' = bÃ¬nh thÆ°á»ng, cÃ¡c giÃ¡ trá»‹ khÃ¡c = bá»‹ che / bá»‹ xoay / mÃ n hÃ¬nh Ä‘en / mÃ n hÃ¬nh tráº¯ng.
+// Khi ngÆ°á»i dÃ¹ng ghi nguyÃªn nhÃ¢n (remark khÃ´ng rá»—ng) cho camera á»Ÿ cÃ¡c tráº¡ng thÃ¡i KHÃ”NG pháº£i offline
+// (bá»‹ che, bá»‹ xoay, mÃ n hÃ¬nh Ä‘en, mÃ n hÃ¬nh tráº¯ng) thÃ¬ chuyá»ƒn status sang '1'. Camera offline giá»¯ nguyÃªn.
+const STATUS_OFFLINE = '0';
+const STATUS_RESOLVED = '1';
+
+
+// CÃ¡c cÃ¡ch khá»›p báº£n ghi camera, thá»­ láº§n lÆ°á»£t cho Ä‘áº¿n khi cÃ³ dÃ²ng (n = sá»‘ thá»© tá»± tham sá»‘ Ä‘áº§u tiÃªn cá»§a má»‡nh Ä‘á» WHERE)
+// 1) nvr_ip + nvr_cameraid (so sÃ¡nh Ä‘Ãºng kiá»ƒu dá»¯ liá»‡u cá»§a cá»™t)
+// 2) nhÆ° 1) nhÆ°ng so sÃ¡nh dáº¡ng chá»¯ Ä‘Ã£ TRIM (khÃ¡c khoáº£ng tráº¯ng / kiá»ƒu cá»™t)
+// 3) ipaddress (IP camera)
+// 4) nvr_ip + name (tÃªn camera)
+const MATCHERS = [
+    { name: 'nvr_ip + nvr_cameraid', ok: v => v.nvrIp && v.camId,
+      where: n => `nvr_ip = $${n} AND nvr_cameraid = $${n + 1}`, args: v => [v.nvrIp, v.camId] },
+    { name: 'nvr_ip + nvr_cameraid (text, trim)', ok: v => v.nvrIp && v.camId,
+      where: n => `TRIM(nvr_ip::text) = TRIM($${n}::text) AND TRIM(nvr_cameraid::text) = TRIM($${n + 1}::text)`, args: v => [v.nvrIp, v.camId] },
+    { name: 'ipaddress', ok: v => !!v.ip,
+      where: n => `TRIM(ipaddress::text) = TRIM($${n}::text)`, args: v => [v.ip] },
+    { name: 'nvr_ip + name', ok: v => v.nvrIp && v.name,
+      where: n => `TRIM(nvr_ip::text) = TRIM($${n}::text) AND TRIM(name::text) = TRIM($${n + 1}::text)`, args: v => [v.nvrIp, v.name] }
+];
+
+// Cáº­p nháº­t 1 camera: thá»­ tá»«ng cÃ¡ch khá»›p. Tráº£ vá» { rowCount, matchedBy } hoáº·c { error } (kÃ¨m lá»—i SQL cuá»‘i cÃ¹ng náº¿u cÃ³)
+async function updateCameraRow(action, v) {
+    const resolve = action === 'update_camera_abnormal' && v.remark !== null; // cÃ³ nguyÃªn nhÃ¢n -> status = '1' (trá»« offline)
+    let lastErr = null;
+
+    for (const m of MATCHERS) {
+        if (!m.ok(v)) continue;
         try {
-            await ensureLogin(true);
+            const mArgs = m.args(v);
+            const check = await pool.query(
+                `SELECT excludecreatedate FROM ${CAMERA_TABLE} WHERE ${m.where(1)} LIMIT 1`, mArgs);
+            if (!check.rows.length) {
+                logger.warn(`${CAMERA_TABLE}: khÃ´ng cÃ³ dÃ²ng khá»›p theo [${m.name}]`);
+                continue;
+            }
 
-            return res.json({
-                success: true,
-                message: 'Camera server login successful'
-            });
+            const params = [v.remark];
+            const sets = ['excludecamera = $1'];
+            if (action === 'update_exception') {
+                sets.push(`excludeupdatedate = $${params.push(v.now)}`);
+            } else {
+                // excludecreatedate chá»‰ ghi láº§n Ä‘áº§u
+                if (!check.rows[0].excludecreatedate) sets.push(`excludecreatedate = $${params.push(v.now)}`);
+                if (resolve) {
+                    sets.push(`status = CASE WHEN status::text <> '${STATUS_OFFLINE}' THEN '${STATUS_RESOLVED}' ELSE status END`);
+                }
+            }
 
+            const r = await pool.query(
+                `UPDATE ${CAMERA_TABLE} SET ${sets.join(', ')} WHERE ${m.where(params.length + 1)}`,
+                params.concat(mArgs));
+            logger.info(`UPDATE ${CAMERA_TABLE} theo [${m.name}] rows=${r.rowCount} | resolve=${resolve}`);
+            if (r.rowCount) return { rowCount: r.rowCount, matchedBy: m.name };
         } catch (err) {
-            log(
-                logger,
-                'error',
-                'Manual login failed',
-                err.message
-            );
-
-            return res.status(502).json({
-                success: false,
-                message: 'Camera server login failed'
-            });
+            lastErr = err;
+            logger.error(`Khá»›p theo [${m.name}] lá»—i`, err.message);
         }
-    });
-
-    return router;
+    }
+    return { error: lastErr ? lastErr.message : null };
 }
 
-```
+// Khi khÃ´ng khá»›p dÃ²ng nÃ o: láº¥y vÃ i dÃ²ng gáº§n giá»‘ng Ä‘á»ƒ biáº¿t dá»¯ liá»‡u tháº­t Ä‘ang lÆ°u tháº¿ nÃ o
+async function describeMissing(v) {
+    try {
+        const total = await pool.query(`SELECT COUNT(*)::int AS n FROM ${CAMERA_TABLE}`);
+        const near = await pool.query(
+            `SELECT nvr_ip::text AS nvr_ip, nvr_cameraid::text AS nvr_cameraid, ipaddress::text AS ipaddress, name
+               FROM ${CAMERA_TABLE}
+              WHERE TRIM(ipaddress::text) = TRIM($1::text) OR nvr_ip::text LIKE $2
+              LIMIT 3`,
+            [v.ip || '', String(v.nvrIp || '') + '%']);
+        const rows = near.rows.map(r => `[${r.nvr_ip} | ${r.nvr_cameraid} | ${r.ipaddress} | ${r.name}]`).join(' ');
+        logger.warn(`${CAMERA_TABLE} cÃ³ ${total.rows[0].n} dÃ²ng. DÃ²ng gáº§n giá»‘ng: ${rows || '(khÃ´ng cÃ³)'}`);
+        return `${CAMERA_TABLE} cÃ³ ${total.rows[0].n} dÃ²ng; dÃ²ng gáº§n giá»‘ng: ${rows || 'khÃ´ng cÃ³'}`;
+    } catch (err) {
+        return `khÃ´ng Ä‘á»c Ä‘Æ°á»£c ${CAMERA_TABLE}: ${err.message}`;
+    }
+}
 
-## **2. File&#x20;**`server.js`**&#x20;— phần cần sửa**
+// ---------------------------------------------------------------------------
+// Báº£ng báº£n ghi camera offline + tiáº¿n Ä‘á»™ xá»­ lÃ½ (cÃ¹ng báº£ng vá»›i app Flask camera_offline_record)
+// process_status: 'Not Start' | 'Ongoing' | 'Close' (chá»‰ Ä‘áº¿m / hiá»ƒn thá»‹ cÃ¡c giÃ¡ trá»‹ nÃ y)
+// ---------------------------------------------------------------------------
+const PROCESS_TABLE = 'itsec_camera_offline_record';
+const PROCESS_KEY_BY_STATUS = { 'Not Start': 'not_start', 'Ongoing': 'ongoing', 'Close': 'close' };
+const PROCESS_STATUS_LIST = "('Not Start', 'Ongoing', 'Close')";
 
-Trong file bạn gửi, phần import này đã đúng:
+// Kiá»ƒm tra config lÃºc khá»Ÿi Ä‘á»™ng Ä‘á»ƒ phÃ¡t hiá»‡n thiáº¿u SQL sá»›m
+(function validateConfig() {
+    if (!config.db) logger.warn('config.db is missing');
+    if (!DASHBOARD_KEYS.length) logger.warn('config.queries.dashboard is empty');
 
-```javascript
-import networkMonitorRouter from './networkMonitorRouter.js';
-```
+    const cam = Q.dashboard?.camera || {};
+    ['abnormal', 'normal', 'covered'].forEach(k => {
+        if (!cam[k]) logger.warn(`dashboard.camera.${k} is missing (sá»‘ trÃªn vÃ²ng trÃ²n camera sáº½ khÃ´ng cÃ³)`);
+    });
+    ['camera', 'camera_offline', 'camera_covered'].forEach(k => {
+        if (!Q.detail?.[k]) logger.warn(`detail.${k} is missing (nÃºt lá»c camera sáº½ tráº£ báº£ng trá»‘ng)`);
+    });
+    if (!Q.update?.exception) logger.info('queries.update.exception not set -> dÃ¹ng cÃ¢u UPDATE máº·c Ä‘á»‹nh');
+    if (Q.update?.camera_abnormal) logger.warn('queries.update.camera_abnormal trong config.json bá»‹ Bá»Ž QUA (server dÃ¹ng logic cÃ³ Ä‘á»•i status). CÃ³ thá»ƒ xÃ³a má»¥c nÃ y.');
+})();
 
-Phần mount router cũng đã đúng. Giữ nguyên:
+// ===========================================================================
+// 3. DATABASE
+// ===========================================================================
+const pool = new Pool({
+    ...config.db,
+    options: '-c timezone=Asia/Ho_Chi_Minh'
+});
+pool.on('error', err => logger.error('Unexpected PG pool error', err.message));
 
-```javascript
+// ---- LDAP ----
+function authenticateLDAP(username, password) {
+    return new Promise((resolve) => {
+        const client = ldap.createClient({ url: 'ldap://10.69.22.12' });
+        const userPrincipalName = `WIH\\${username}`;
+
+        client.bind(userPrincipalName, password, (err) => {
+            if (err) {
+                console.error('LDAP Login Failed:', err.message);
+                client.destroy();
+                return resolve(false);
+            }
+            client.unbind();
+            resolve(true);
+        });
+    });
+}
+
 // ===========================================================================
 // 4. HTTP (static + API)
 // ===========================================================================
-
 const app = express();
-
 app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
-
-// Network Monitor: login + session cookie + thumbnail proxy
-app.use(networkMonitorRouter(express, logger));
-
-// Camera Layout
 app.use('/api/layout', layoutRouter(pool, logger, Q.getTimes?.camera));
+// Layout cá»­a tá»«: upload PDF + gáº¯n vá»‹ trÃ­ cá»­a tá»«. Tráº¡ng thÃ¡i cá»­a tá»« láº¥y tá»« cÃ¢u SQL queries.door_status (tÃ¹y chá»n)
+app.use('/api/doorlayout', doorLayoutRouter(pool, logger, { statusSql: Q.door_status }));
+app.get('/health', (req, res) => res.json({ ok: true, mqtt: mqttClient.connected, time: nowString() }));
 
-// Security Map
-app.use('/api/security-map', securityMapRouter(securityMapPool, logger));
-
-app.get('/health', (req, res) => {
-    res.json({
-        ok: true,
-        mqtt: mqttClient.connected,
-        time: nowString()
-    });
-});
-```
-
-### **Sửa thêm phần cấu hình database**
-
-Trong `server.js` bạn gửi có mật khẩu database được ghi trực tiếp trong code. Tôi khuyên thay phần `securityMapPool` bằng cấu hình môi trường:
-
-```javascript
-const securityMapPool = new Pool({
-    host: process.env.SECURITY_MAP_DB_HOST || '10.69.20.68',
-    port: Number(process.env.SECURITY_MAP_DB_PORT || 5433),
-    database: process.env.SECURITY_MAP_DB_NAME || 'VNCCISQ1',
-    user: process.env.SECURITY_MAP_DB_USER || 'itdmd',
-    password: process.env.SECURITY_MAP_DB_PASSWORD || '',
-    ssl: process.env.SECURITY_MAP_DB_SSL === 'true'
-        ? { rejectUnauthorized: false }
-        : false,
-    max: 4,
-    idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 5000,
-    options: '-c timezone=Asia/Ho_Chi_Minh'
-});
-
-securityMapPool.on('error', err =>
-    logger.error('Security Map read-only PG pool error', err.message)
-);
-
-if (!process.env.SECURITY_MAP_DB_PASSWORD) {
-    logger.warn(
-        'SECURITY_MAP_DB_PASSWORD is not configured'
-    );
+// --- Há»— trá»£ so sÃ¡nh máº­t kháº©u (hiá»‡n chÆ°a dÃ¹ng vÃ¬ Ä‘Äƒng nháº­p qua LDAP) ---
+function safeEqual(a, b) {
+    const ha = crypto.createHash('sha256').update(String(a)).digest();
+    const hb = crypto.createHash('sha256').update(String(b)).digest();
+    return crypto.timingSafeEqual(ha, hb);
 }
-```
 
-Các phần còn lại của `server.js` giữ nguyên như mã bạn đã gửi. Không cần viết lại MQTT, SQL, LDAP hay các API dashboard.
+// ===========================================================================
+// 5. Äáº¨Y Dá»® LIá»†U Äá»ŠNH Ká»² LÃŠN MQTT
+// ===========================================================================
+const pad = n => String(n).padStart(2, '0');
+function nowString() {
+    const d = new Date();
+    return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ` +
+        `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
 
-## **3. Cài đúng thư viện**
+// GÃ³i gá»­i Ä‘i: { camera: { abnormal, normal, covered, ... }, nvr: { abnormal, normal }, ..., updateTime }
+// Sá»‘ lÆ°á»£ng báº£n ghi theo tráº¡ng thÃ¡i xá»­ lÃ½: { not_start, ongoing, close }
+async function getProcessCounts() {
+    const r = await pool.query(
+        `SELECT process_status, COUNT(*) AS total
+           FROM ${PROCESS_TABLE}
+          WHERE process_status IN ${PROCESS_STATUS_LIST}
+          GROUP BY process_status
+          ORDER BY process_status`);
+    const out = { not_start: 0, ongoing: 0, close: 0 };
+    r.rows.forEach(x => {
+        const k = PROCESS_KEY_BY_STATUS[x.process_status];
+        if (k) out[k] += parseInt(x.total, 10) || 0;
+    });
+    return out;
+}
 
-Vì chuyển sang phương pháp đã test thành công, hãy cài:
+let syncingDashboard = false;
+async function syncDashboardData() {
+    if (syncingDashboard) return; // trÃ¡nh cháº¡y chá»“ng náº¿u DB cháº­m
+    syncingDashboard = true;
+    try {
+        const dashboardData = {};
 
-```bash
-npm uninstall http-cookie-agent axios-cookiejar-support tough-cookie-agent
+        for (const key of DASHBOARD_KEYS) {
+            const queries = Q.dashboard[key];
+            try {
+                const fields = Object.keys(queries);
+                const results = await Promise.all(fields.map(f => pool.query(queries[f])));
 
-npm install axios@^1 tough-cookie@^4 axios-cookiejar-support@^5 cheerio@1.0.0
-```
+                dashboardData[key] = {};
+                fields.forEach((f, i) => {
+                    dashboardData[key][f] = parseInt(results[i].rows[0]?.count || 0, 10);
+                });
+            } catch (err) {
+                logger.error(`Dashboard query failed for [${key}]`, err.message);
+            }
+        }
 
-Kiểm tra import:
+        try {
+            dashboardData.camera_process = await getProcessCounts();
+        } catch (err) {
+            logger.error(`Process counts query failed [${PROCESS_TABLE}]`, err.message);
+        }
 
-```bash
-node --input-type=module -e "
-import axios from 'axios';
-import { CookieJar } from 'tough-cookie';
-import { wrapper } from 'axios-cookiejar-support';
-import * as cheerio from 'cheerio';
-console.log('ALL MODULES OK');
-"
-```
+        dashboardData.updateTime = nowString();
+        mqttClient.publish(`${TOPIC}/dashboard`, JSON.stringify(dashboardData), { retain: true });
+    } finally {
+        syncingDashboard = false;
+    }
+}
 
-## **4. Cấu hình môi trường trên Linux/PM2**
+async function syncContacts() {
+    if (!Q.it_contact) return;
+    try {
+        const r = await pool.query(Q.it_contact);
+        mqttClient.publish(`${TOPIC}/contacts`, JSON.stringify(r.rows), { retain: true });
+    } catch (err) {
+        logger.error('Contact query failed', err.message);
+    }
+}
 
-Không nên đặt username và password mặc định trong source code.
+// config.queries.getTimes = { camera: "select ... as updatedate ...", ... }
+// Gá»­i { camera: "2026-11-16 09:00:00", ... } Ä‘á»ƒ index.html gÃ¡n vÃ o <key>-time-value
+async function syncGettime() {
+    const out = {};
+    for (const [key, sql] of Object.entries(Q.getTimes || {})) {
+        if (!sql || String(sql).trim() === '') continue;
+        try {
+            const r = await pool.query(sql);
+            out[key] = r.rows[0]?.updatedate || 'N/A';
+        } catch (err) {
+            logger.error(`Get time query failed for [${key}]`, err.message);
+        }
+    }
+    if (Object.keys(out).length) {
+        mqttClient.publish(`${TOPIC}/gettimes`, JSON.stringify(out), { retain: true });
+    }
+}
 
-Ví dụ:
+const syncAll = () => Promise.allSettled([syncDashboardData(), syncContacts(), syncGettime()]);
 
-```bash
-export NETWORK_MONITOR_URL="https://10.69.22.130"
-export NETWORK_MONITOR_USERNAME="your_username"
-export NETWORK_MONITOR_PASSWORD="your_password"
+// ===========================================================================
+// 6. MQTT REQUEST / RESPONSE
+// ===========================================================================
+const mqttClient = mqtt.connect(MQTT_URL);
+const REQUEST_ACTIONS = ['detail', 'subdetail', 'all_detail', 'gettime', 'update_camera_abnormal', 'update_exception'];
 
-export SECURITY_MAP_DB_PASSWORD="your_database_password"
-```
+mqttClient.on('connect', () => {
+    logger.success(`Backend connected to MQTT Broker (${MQTT_URL}) | base topic: ${TOPIC}`);
+    REQUEST_ACTIONS.forEach(a => mqttClient.subscribe(`${TOPIC}/request/${a}`));
+    syncAll();
+});
+mqttClient.on('error', err => logger.error('MQTT error', err.message));
+mqttClient.on('reconnect', () => logger.warn('MQTT reconnecting...'));
 
-Nếu đang kiểm thử với chứng chỉ tự ký:
+setInterval(syncAll, SYNC_INTERVAL_MS);
 
-```bash
-export NODE_TLS_REJECT_UNAUTHORIZED=0
-```
+// SQL chá»‰ láº¥y tá»« config theo `type` (whitelist) -> client khÃ´ng thá»ƒ chÃ¨n SQL
+function resolveReadQuery(action, type, id) {
+    switch (action) {
+        case 'detail': // cáº¥p 1: danh sÃ¡ch lá»—i. camera / camera_offline / camera_covered ... Ä‘á»u tra á»Ÿ Ä‘Ã¢y
+            return { sql: Q.detail?.[type], params: [] };
+        case 'subdetail': // cáº¥p 2: chi tiáº¿t tá»«ng ngÆ°á»i / thiáº¿t bá»‹
+            return { sql: Q.sub_detail?.[type], params: [id] };
+        case 'all_detail': // nÃºt View All
+            return { sql: Q.allQueries?.[type], params: [] };
+        default:
+            return { sql: null, params: [] };
+    }
+}
 
-Đây là chế độ kiểm thử, không dùng khi triển khai thật. Khi triển khai thật, cấu hình CA nội bộ bằng `NODE_EXTRA_CA_CERTS` trước khi khởi chạy Node.js.
+// ---------------------------------------------------------------------------
+// Ghi chÃº / lÃ½ do loáº¡i trá»« camera
+// update_exception : cáº­p nháº­t excludecamera + excludeupdatedate
+// update_camera_abnormal : cáº­p nháº­t excludecamera; excludecreatedate chá»‰ ghi láº§n Ä‘áº§u;
+// camera bá»‹ che / xoay / Ä‘en / tráº¯ng cÃ³ nguyÃªn nhÃ¢n -> status = '1'
+// ---------------------------------------------------------------------------
+async function handleUpdate(action, p) {
+    const { nvr_ip, nvr_cameraid, ipaddress, name, remark } = p;
+    if (!nvr_ip && !ipaddress) {
+        return { success: false, error: 'Missing nvr_ip / ipaddress' };
+    }
 
-## **5. Kiểm tra sau khi cập nhật**
+    const v = {
+        remark: (typeof remark === 'string' && remark.trim() !== '') ? remark.trim() : null,
+        now: new Date(),
+        nvrIp: nvr_ip ? String(nvr_ip).trim() : '',
+        camId: (nvr_cameraid === undefined || nvr_cameraid === null) ? '' : String(nvr_cameraid).trim(),
+        ip: ipaddress ? String(ipaddress).trim() : '',
+        name: name ? String(name).trim() : ''
+    };
+    logger.info(`${action} params: nvr_ip=${v.nvrIp}, nvr_cameraid=${v.camId}, ip=${v.ip}, name=${v.name}, remark=${v.remark === null ? '(empty)' : 'cÃ³ ná»™i dung'}`);
 
-```bash
-node --check server.js
-node --check networkMonitorRouter.js
-```
+    if (action !== 'update_exception' && action !== 'update_camera_abnormal') {
+        return { success: false, error: `${action} is not supported` };
+    }
 
-Sau đó:
+    // Náº¿u config.json khai bÃ¡o cÃ¢u UPDATE riÃªng cho popup Ngoáº¡i lá»‡ thÃ¬ dÃ¹ng Ä‘Ãºng cÃ¢u Ä‘Ã³ (tham sá»‘: remark, thá»i Ä‘iá»ƒm, nvr_ip, nvr_cameraid)
+    if (action === 'update_exception' && Q.update?.exception) {
+        const r = await pool.query(Q.update.exception, [v.remark, v.now, v.nvrIp, v.camId]);
+        return r.rowCount
+            ? { success: true, rowCount: r.rowCount }
+            : { success: false, error: `KhÃ´ng tÃ¬m tháº¥y camera Ä‘á»ƒ cáº­p nháº­t (nvr_ip=${v.nvrIp}, nvr_cameraid=${v.camId})` };
+    }
 
-```bash
-pm2 restart wvnsecurity-qas --update-env
-pm2 logs wvnsecurity-qas --lines 80
-```
+    const result = await updateCameraRow(action, v);
+    if (result.rowCount) return { success: true, rowCount: result.rowCount, matchedBy: result.matchedBy };
 
-Kiểm tra các endpoint:
+    const hint = await describeMissing(v);
+    return {
+        success: false,
+        error: `KhÃ´ng tÃ¬m tháº¥y camera trong ${CAMERA_TABLE} (nvr_ip=${v.nvrIp}, nvr_cameraid=${v.camId}, ip=${v.ip || '-'}, name=${v.name || '-'}). ` +
+            (result.error ? `Lá»—i SQL: ${result.error}. ` : '') + hint
+    };
+}
 
-| Endpoint                         | Mục đích                       |
-| -------------------------------- | ------------------------------ |
-| `/network-monitor/status`        | Kiểm tra cấu hình/session      |
-| `POST /network-monitor/login`    | Thử đăng nhập thủ công         |
-| `/cameras/thumb/10.69.248.207/2` | Thử lấy ảnh thumbnail          |
-| `/api/layout/6/markers`          | Kiểm tra dữ liệu Camera Layout |
+mqttClient.on('message', async (topic, message) => {
+    const prefix = `${TOPIC}/request/`;
+    if (!topic.startsWith(prefix)) return;
+    const action = topic.slice(prefix.length);
 
-Thay IP và channel bằng dữ liệu camera thực tế.
+    // Client yÃªu cáº§u lÃ m má»›i thá»i gian cáº­p nháº­t (khÃ´ng cÃ³ requestId)
+    if (action === 'gettime') {
+        await syncGettime();
+        return;
+    }
 
-**Luồng tích hợp sau khi sửa**
+    let payload;
+    try {
+        payload = JSON.parse(message.toString());
+    } catch {
+        logger.warn(`Failed to parse JSON on topic: ${topic}`);
+        return;
+    }
 
-1. Node.js khởi động, chưa cần đăng nhập camera.
-2. Camera Layout yêu cầu ảnh đầu tiên.
-3. Backend tự GET login, lấy CSRF, POST đăng nhập.
-4. CookieJar lưu session và tái sử dụng cho các camera tiếp theo.
-5. Nếu session hết hạn, backend tự đăng nhập lại và thử lấy ảnh lần nữa.
-6. Ảnh JPEG được trả về frontend qua endpoint proxy.
+    const { type, id, requestId } = payload;
+    if (!requestId) return;
+    const responseTopic = `${TOPIC}/response/${requestId}`;
 
-**Lưu ý bảo mật quan trọng:** Bạn vừa gửi thông tin đăng nhập camera và mật khẩu database trực tiếp trong nội dung chat. Hãy đổi các mật khẩu đã lộ, không tiếp tục dùng chúng trong source code hoặc Git.
+    try {
+        // --- Ghi chÃº camera ---
+        if (action === 'update_camera_abnormal' || action === 'update_exception') {
+            let result;
+            try {
+                result = await handleUpdate(action, payload);
+            } catch (err) {
+                logger.error(`${action} failed`, err.message);
+                result = { success: false, error: err.message };
+            }
 
-Sau khi cập nhật, hãy gửi log PM2 và kết quả mở thử một URL thumbnail. Tôi có thể kiểm tra tiếp phần hiển thị ảnh trong Door Inspector và Camera Layout mà không cần thay đổi cấu trúc giao diện hiện tại.
+            mqttClient.publish(responseTopic, JSON.stringify({ requestId, ...result }));
+            logger.info(`${action} ${payload.nvr_ip}/${payload.nvr_cameraid} -> ${result.success ? `OK (rows: ${result.rowCount})` : result.error}`);
+
+            // Cáº­p nháº­t ngay sá»‘ liá»‡u dashboard + thá»i gian Ä‘á»ƒ ngÆ°á»i dÃ¹ng tháº¥y káº¿t quáº£ má»›i
+            if (result.success) {
+                await syncDashboardData();
+                await syncGettime();
+            }
+            return;
+        }
+
+        // --- Äá»c dá»¯ liá»‡u chi tiáº¿t ---
+        const { sql, params } = resolveReadQuery(action, type, id);
+        logger.info(`REQUEST => action=${action}, type=${type}`);
+
+        if (!sql) {
+            logger.warn(`No query configured for ${action} [${type}]`);
+            mqttClient.publish(responseTopic, JSON.stringify({
+                requestId, rows: [], success: false, error: `Missing SQL config for ${type}`
+            }));
+            return;
+        }
+
+        let rows = [];
+        try {
+            const res = await pool.query(sql, params);
+            rows = Array.isArray(res?.rows) ? res.rows.map(o => Object.values(o)) : []; // Object -> Array cho renderTable
+            logger.info(`[${type}] returned ${rows.length} rows`);
+        } catch (sqlErr) {
+            logger.error(`SQL execution error [${type}]`, sqlErr.message);
+            mqttClient.publish(responseTopic, JSON.stringify({
+                requestId, rows: [], success: false, error: sqlErr.message
+            }));
+            return;
+        }
+
+        mqttClient.publish(responseTopic, JSON.stringify({ requestId, rows }));
+        logger.info(`Replied ${action} [${type}] - Rows: ${rows.length}`);
+    } catch (err) {
+        logger.error(`Error handling ${action} [${type}]`, err.message);
+        // LuÃ´n tráº£ lá»i Ä‘á»ƒ giao diá»‡n khÃ´ng bá»‹ treo
+        mqttClient.publish(responseTopic, JSON.stringify({ requestId, rows: [], success: false, error: err.message }));
+    }
+});
+
+// =================================================
+// LDAP LOGIN API
+// =================================================
+app.post('/api/login', async (req, res) => {
+    try {
+        const { username, password } = req.body;
+
+        if (!username || !password) {
+            return res.status(400).json({ success: false, message: 'Missing username or password' });
+        }
+
+        // BÆ°á»›c 1: Kiá»ƒm tra AD
+        const isAuthenticated = await authenticateLDAP(username, password);
+        if (!isAuthenticated) {
+            return res.status(401).json({ success: false, message: 'Incorrect domain account or password' });
+        }
+
+        // BÆ°á»›c 2: Kiá»ƒm tra user trong DB
+        const userResult = await pool.query(
+            `SELECT *
+             FROM itsec_itcontactlist
+             WHERE LOWER(empid) = LOWER($1)
+               AND emptype in ('admin','user_admin')`,
+            [username]
+        );
+        if (userResult.rows.length === 0) {
+            return res.status(403).json({ success: false, message: 'The account has not been granted permission to use the system' });
+        }
+
+        const user = userResult.rows[0];
+
+        // BÆ°á»›c 3: So sÃ¡nh username
+        if (user.empid.trim().toLowerCase() !== username.trim().toLowerCase()) {
+            return res.status(403).json({ success: false, message: 'Account information does not match' });
+        }
+
+        return res.json({
+            success: true,
+            message: 'Login successful',
+            token: signToken({ empid: user.empid }), // dÃ¹ng cho cÃ¡c API chá»‰nh sá»­a (upload layout, gáº¯n cá»­a tá»«)
+            user: {
+                empid: user.empid,
+                username: user.username,
+                fullname: user.fullname,
+                department: user.department,
+                role: user.role
+            }
+        });
+    } catch (err) {
+        console.error(err);
+        return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// =================================================
+// API sá»‘ lÆ°á»£ng báº£n ghi theo tráº¡ng thÃ¡i xá»­ lÃ½ (lÃ m má»›i biá»ƒu Ä‘á»“ mini ngay sau khi sá»­a á»Ÿ popup)
+// =================================================
+app.get('/api/process/counts', async (req, res) => {
+    try {
+        res.json({ success: true, counts: await getProcessCounts() });
+    } catch (err) {
+        logger.error('process/counts failed', err.message);
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// =================================================
+// Kiá»ƒm tra ngáº§m quyá»n chá»‰nh sá»­a theo mÃ£ nhÃ¢n viÃªn (dashboard dÃ¹ng Ä‘á»ƒ áº©n cá»™t âœŽ trÆ°á»›c khi Ä‘Äƒng nháº­p)
+// Chá»‰ phá»¥c vá»¥ viá»‡c áº©n / hiá»‡n giao diá»‡n. Viá»‡c lÆ°u dá»¯ liá»‡u váº«n pháº£i Ä‘Äƒng nháº­p (LDAP) vÃ kiá»ƒm tra á»Ÿ server.
+// Quyá»n = emptype lÃ 'admin' hoáº·c 'user_admin' trong itsec_itcontactlist (giá»‘ng /api/login)
+// =================================================
+app.get('/api/can-edit', async (req, res) => {
+    try {
+        const empid = String(req.query.empid || '').trim();
+        if (!/^[A-Za-z0-9._-]{1,50}$/.test(empid)) {
+            return res.json({ success: true, canEdit: false });
+        }
+        const r = await pool.query(
+            `SELECT 1
+               FROM itsec_itcontactlist
+              WHERE LOWER(empid) = LOWER($1)
+                AND emptype in ('admin','user_admin')
+              LIMIT 1`,
+            [empid]
+        );
+        res.json({ success: true, canEdit: r.rows.length > 0 });
+    } catch (err) {
+        logger.error('can-edit failed', err.message);
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// ===========================================================================
+// 7. KHá»žI CHáº Y / Táº®T
+// ===========================================================================
+const PORT = process.env.PORT || 3001;
+const server = app.listen(PORT, () => {
+    console.log('\n' + '='.repeat(50));
+    logger.success(`ðŸš€ SERVER RUNNING ON http://localhost:${PORT}`);
+    logger.info(`MÃºi giá» há»‡ thá»‘ng: ${process.env.TZ}`);
+    console.log('='.repeat(50) + '\n');
+});
+server.on('error', err => { logger.error('HTTP server error', err.message); process.exit(1); });
+
+process.on('unhandledRejection', err => logger.error('Unhandled rejection', err?.message || err));
+
+async function shutdown() {
+    logger.info('Shutting down...');
+    server.close();
+    mqttClient.end(true);
+    await pool.end().catch(() => { });
+    process.exit(0);
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);</key>
