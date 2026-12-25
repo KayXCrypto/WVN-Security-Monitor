@@ -1,41 +1,59 @@
-Mình sẽ viết `camera_image` thành một module riêng, giống cách bạn đang tách `layoutApi.js`, để API key chỉ nằm ở server.
+Mình sẽ sửa `layout.js` để cả thẻ chi tiết camera (bình thường và lỗi) lẫn danh sách camera trong bảng alarm/door đều lấy ảnh qua `/api/camera-image`.
 
-Mình đã viết hàm `camera_image` trong file `cameraImage.js`. Mình mới kiểm tra cú pháp, chưa gọi thử tới `10.69.22.130`.
+Hiện `layout.js` đang lấy ảnh từ `/cameras/thumb/...` và chỉ tải ảnh cho camera lỗi. Bạn sửa **4 chỗ trong `layout.js`** như sau.
 
-**1. Chép `cameraImage.js` vào cùng thư mục với server**, rồi thêm import cạnh `layoutApi.js`:
-
-```js
-import cameraImageRouter from './cameraImage.js';
-```
-
-**2. Gắn route**, ngay dưới dòng `app.use('/api/doorlayout', ...)`:
+**1. Thay hàm `cameraThumbUrl`**
 
 ```js
-app.use('/api/camera-image', cameraImageRouter(logger, config.cameraImage));
+  function cameraThumbUrl(nvrIp, channelId) {
+    return '/api/camera-image?nvr_ip=' + encodeURIComponent(nvrIp) +
+      '&channel=' + encodeURIComponent(channelId) +
+      '&t=' + Math.floor(Date.now() / 60000); // ảnh mới mỗi phút
+  }
 ```
 
-**3. Thêm vào `config.json`** (hoặc đặt biến môi trường `CAMERA_IMAGE_API_KEY`):
-
-```json
-"cameraImage": {
-  "baseUrl": "https://10.69.22.130",
-  "apiKey": "<API key của bạn>"
-}
-```
-
-**4. Gọi ảnh từ `index.html`:**
+**2. Trong `showCard`, thay toàn bộ khối `if (isBad(m)) { ... }`** (kể cả 2 dòng comment phía trên) bằng:
 
 ```js
-img.src = `/api/camera-image/${nvr_ip}/${nvr_cameraid}?t=${Date.now()}`;
+    // Ảnh thumbnail cho mọi camera (bình thường và lỗi)
+    var cameraChannel = parseMarkerChannels(m.channels)[0];
+    if (cameraChannel && !m.planned) {
+      var preview = mk('div', 'lay-camera-error-preview');
+      preview.appendChild(mk('div', 'lay-camera-error-preview-title',
+        isBad(m) ? 'Ảnh camera lỗi' : 'Ảnh camera'));
+
+      var src = cameraThumbUrl(cameraChannel.nvr_ip, cameraChannel.channel_id);
+      var previewImage = mk('img', 'lay-camera-error-image');
+      previewImage.alt = (m.name || m.ip || 'Camera') + ' snapshot';
+      previewImage.style.cssText = 'display:block;width:100%;height:auto;cursor:pointer';
+      previewImage.onclick = function () { window.open(src, '_blank', 'noopener'); };
+      previewImage.onerror = function () {
+        preview.classList.add('is-missing');
+        preview.appendChild(mk('div', 'lay-camera-error-preview-fallback',
+          'Không tải được ảnh camera.'));
+        previewImage.remove();
+      };
+      previewImage.src = src;
+
+      preview.appendChild(previewImage);
+      el.card.appendChild(preview);
+    }
 ```
 
-Để thử, chạy lệnh này trên máy server (đổi 3001 nếu bạn dùng port khác):
+**3. Vẫn trong `showCard`, ngay trước `el.card.innerHTML = '';`** thêm:
 
-```bash
-curl http://localhost:3001/api/camera-image/10.69.248.215/14 -o 215-14-live.jpg
+```js
+    el.card.classList.remove('security-inspector');
 ```
 
-Lưu ý:
-- Mình hiểu `10.69.248.215/14` là `nvr_ip/nvr_cameraid`. Nếu số 14 là số kênh khác với `nvr_cameraid` trong DB thì bạn cần truyền đúng số kênh.
-- Route này **chưa yêu cầu đăng nhập**, nên ai truy cập được dashboard cũng xem được ảnh camera. Nếu cần giới hạn, bạn gửi mình `authToken.js` để mình thêm kiểm tra token.
-- Không đưa API key vào `index.html`. Key này đã được dán vào chat, nên nếu chính sách công ty yêu cầu thì bạn nên đổi key mới.
+**4. Ở đầu hàm `openSecurityCard`** thêm:
+
+```js
+    select(null); // bỏ chọn camera, tránh bị reload 15 giây ghi đè bảng alarm/door
+```
+
+Danh sách "Suggested nearby cameras" và "Linked cameras" dùng chung `cameraThumbUrl`, nên chỉ cần sửa chỗ 1 là có ảnh.
+
+Mình cũng cập nhật `cameraImage.js` để trình duyệt giữ ảnh 60 giây, tránh tải lại mỗi lần layout tự làm mới. Bạn **chép đè file này, khởi động lại Node, rồi nhấn Ctrl+F5**. Phần `layout.js` mình chưa chạy thử được.
+
+Camera offline có thể không trả về ảnh, khi đó thẻ sẽ hiện "Không tải được ảnh camera". Nếu camera đang online mà cũng vậy, mở tab Network và gửi mình mã lỗi của request `camera-image`.
