@@ -63,7 +63,7 @@ export default function cameraImageRouter(logger, options = {}) {
         try {
             const { buffer, contentType } = await camera_image(nvrIp, cameraId);
             res.set('Content-Type', contentType);
-            res.set('Cache-Control', 'no-store'); // luôn lấy ảnh mới
+            res.set('Cache-Control', 'private, max-age=60'); // trình duyệt giữ ảnh 60 giây
             res.send(buffer);
         } catch (err) {
             logger.error(`camera_image ${nvrIp}/${cameraId} failed`, err.message);
