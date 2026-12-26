@@ -1,33 +1,153 @@
-Mình sẽ kiểm tra Font Awesome đang được nạp từ đâu, rồi thay các ký tự bị lỗi bằng icon.
+**Có. Bạn có thể kiểm tra khá nhiều thông tin về chính sách USB của Trend Micro Apex One ngay trên máy Client bằng tài khoản Windows thông thường, không cần quyền Administrator.**
 
-Mình đã viết bản vá `patch_icons.cjs`, thay các ký tự `⚠`, `🚨` và `������` trong `layout.js` bằng icon Font Awesome. Chạy ở thư mục gốc:
+Tuy nhiên, cần phân biệt hai loại thông tin:
 
-```bash
-node patch_icons.cjs public/js/layout.js
+- **Có thể kiểm tra:** USB đang được nhận diện, trạng thái thiết bị, quyền đọc/ghi thực tế, một số cấu hình và dấu vết Device Control.
+- **Không phải lúc nào xem được:** Toàn bộ chính sách IT đã triển khai, danh sách USB được whitelist và quyền áp dụng riêng cho tài khoản của bạn.
+
+Apex One có thể áp dụng chính sách khác nhau theo nhóm Agent và vị trí Internal/External. Vì vậy, đọc một giá trị Registry đơn lẻ chưa đủ kết luận chính sách thực tế.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://docs.trendmicro.com\&sz=32)
+
+TrendAI™+1
+
+
+
+## **1. Kiểm tra Registry của Apex One**
+
+Mở PowerShell bình thường, không cần Run as Administrator.
+
+Chạy:
+
+```powershell
+$paths = @(
+    "HKLM:\SOFTWARE\TrendMicro\PC-cillinNTCorp\CurrentVersion",
+    "HKLM:\SOFTWARE\WOW6432Node\TrendMicro\PC-cillinNTCorp\CurrentVersion"
+)
+
+foreach ($path in $paths) {
+    if (Test-Path $path) {
+        Write-Host "`n=== $path ===" -ForegroundColor Cyan
+        Get-ItemProperty $path |
+        Format-List *
+    }
+}
 ```
 
-Bản cũ được lưu thành `layout.js.icons.bak`. Mình đã chạy thử trên bản trong repo (sau bản vá báo động), không còn ký tự lỗi.
+Lệnh này giúp xem các thông tin cấu hình mà tài khoản hiện tại có quyền đọc.
 
-**Kiểm tra Font Awesome:** mình không thấy `index.html` trong repo nạp thư viện này. Nếu sau khi vá mà icon không hiện, hoặc server không có internet, bạn cài bản chạy nội bộ:
+Kiểm tra thêm nhánh DlpLite:
 
-1. Cài thư viện:
+```powershell
+$paths = @(
+ "HKLM:\SOFTWARE\TrendMicro\PC-cillinNTCorp\CurrentVersion\DlpLite",
+ "HKLM:\SOFTWARE\WOW6432Node\TrendMicro\PC-cillinNTCorp\CurrentVersion\DlpLite"
+)
 
-```bash
-npm install @fortawesome/fontawesome-free@6
+foreach ($p in $paths) {
+    if (Test-Path $p) {
+        Get-ItemProperty $p | Format-List *
+    }
+}
 ```
 
-2. Thêm vào `server.js`, cạnh dòng `express.static`:
+Lưu ý: `EnableUsbLogging` nếu xuất hiện chỉ cho biết cấu hình ghi nhận USB, không phải quyền cho phép USB.&#x20;
 
-```js
-app.use('/vendor/fa', express.static(path.join(__dirname, 'node_modules/@fortawesome/fontawesome-free')));
+[image](https://www.google.com/s2/favicons?domain=https://files.trendmicro.com\&sz=32)
+
+files.trendmicro.com
+
+
+
+## **2. Kiểm tra chính sách USB qua Windows**
+
+Chạy:
+
+```powershell
+# Kiểm tra USB Storage
+Get-PnpDevice -PresentOnly |
+Where-Object {
+    $_.InstanceId -like "USBSTOR*" -or
+    $_.FriendlyName -match "USB|Flash"
+} |
+Select-Object Status, Class, FriendlyName, InstanceId |
+Format-List
 ```
 
-3. Thêm vào `<head>` của `index.html`:
+Kiểm tra USB có được Windows mount thành ổ đĩa không:
 
-```html
-<link rel="stylesheet" href="/vendor/fa/css/all.min.css">
+```powershell
+Get-Volume |
+Where-Object DriveType -eq "Removable" |
+Select-Object DriveLetter, FileSystemLabel, FileSystem, HealthStatus
 ```
 
-Sau đó tăng `layout.js?v=` thêm 1, khởi động lại Node và nhấn Ctrl+F5.
+## **3. Kiểm tra quyền đọc/ghi thực tế**
 
-Chữ tiếng Việt hoặc tiếng Trung mà cũng thành `�` thì là do file bị lưu sai mã hóa. Trong MobaTextEditor, hãy lưu `layout.js` dạng **UTF-8**. `server.js` bạn gửi trước đó đã bị lỗi dấu (`Khá»›p`, `kh?p`), nên cũng cần kiểm tra file này.
+Đây là cách thực tế nhất để xác định quyền đang áp dụng.
+
+| Thao tác          | Kết quả cần ghi nhận |
+| ----------------- | -------------------- |
+| Mở USB            | Allow / Block        |
+| Đọc file          | Allow / Block        |
+| Copy USB → PC     | Allow / Block        |
+| Copy PC → USB     | Allow / Block        |
+| Xóa file trên USB | Allow / Block        |
+
+Không cần thay đổi Registry hay cấu hình Agent để thực hiện các kiểm tra này.
+
+## **4. Tạo công cụ kiểm tra tự động**
+
+Tôi đề xuất dùng PowerShell để tạo báo cáo USB Audit, chỉ đọc thông tin hệ thống.
+
+**Apex One – Client USB Audit**
+
+Không cần quyền Administrator
+
+Các thông tin dự kiến thu thập:
+
+- Máy tính và tài khoản Windows.
+- Phiên bản Trend Micro Agent.
+- Trạng thái dịch vụ Trend Micro.
+- Registry Device Control có thể đọc được.
+- USB Vendor, Model, Serial Number.
+- USB đang được Windows nhận diện.
+- Quyền đọc/ghi thực tế do người dùng kiểm tra.
+
+  Không tự ý thay đổi chính sách, vô hiệu hóa Agent hoặc vượt qua cơ chế bảo vệ của IT.
+
+Một giới hạn quan trọng: Device Control Logs chính thức nằm trên Apex One Console. Tài khoản Client không nhất thiết có quyền xem những log này.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://docs.trendmicro.com\&sz=32)
+
+docs.trendmicro.com+1
+
+
+
+## **5. Tôi muốn kiểm tra sâu hơn trên máy của bạn**
+
+Bạn chạy lệnh sau và gửi kết quả cho tôi:
+
+```powershell
+Get-ItemProperty `
+"HKLM:\SOFTWARE\WOW6432Node\TrendMicro\PC-cillinNTCorp\CurrentVersion\DlpLite" `
+-ErrorAction SilentlyContinue | Format-List *
+```
+
+Nếu không có kết quả, chạy:
+
+```powershell
+Get-ChildItem `
+"HKLM:\SOFTWARE\WOW6432Node\TrendMicro\PC-cillinNTCorp" `
+-Recurse -ErrorAction SilentlyContinue |
+Select-Object -ExpandProperty Name
+```
+
+Từ kết quả, tôi sẽ giúp bạn xác định:
+
+1. Máy có thành phần Device Control hay không.
+2. Có dấu hiệu chính sách USB được triển khai hay không.
+3. Có thể đọc được cấu hình quyền USB nào từ Client.
+4. Những thông tin nào bắt buộc phải hỏi IT.
+
+**Mục tiêu là xác định chính xác quyền USB IT đang áp dụng, không chỉ dựa vào việc USB có mở được hay không.**
