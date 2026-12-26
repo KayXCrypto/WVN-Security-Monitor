@@ -1,94 +1,52 @@
-// Chạy: node patch_alarm.cjs public/js/layout.js
+// Chạy: node patch_icons.cjs public/js/layout.js
 const fs = require('fs');
 const file = process.argv[2];
 if (!file) { console.error('Thiếu đường dẫn layout.js'); process.exit(1); }
 const raw = fs.readFileSync(file, 'utf8');
 let s = raw.replace(/\r\n/g, '\n');
-if (s.includes('runPendingAlarm')) { console.log('File đã được vá, không làm gì.'); process.exit(0); }
-
-function rep(a, b) {
-  if (!s.includes(a)) { console.error('Không tìm thấy đoạn: ' + a + '\nChưa sửa gì.'); process.exit(1); }
-  s = s.replace(a, () => b);
+if (s.includes('function faHtml')) { console.log('File đã được vá, không làm gì.'); process.exit(0); }
+const missing = [];
+function rep(name, re, out) {
+  if (!re.test(s)) return missing.push(name);
+  s = s.replace(re, out);
 }
 
-// 1. Poll báo động cả khi layout đang đóng
-rep("if (securityPollBusy || !el.overlay || !el.overlay.classList.contains('active')) return;",
-    "if (securityPollBusy) return;");
-rep("if (plan) loadSecurityMapData(plan.id);", "if (plan && isLayoutOpen()) loadSecurityMapData(plan.id);");
-rep("if (newAlarm) focusActiveAlarm(newAlarm);",
-    "if (newAlarm) pendingAlarm = newAlarm;\n      if (!next.length) pendingAlarm = null;\n      runPendingAlarm();");
-rep("if (!el['alarm-hud']) return;", "updateFloatingAlarm();\n    if (!el['alarm-hud']) return;");
+// Hàm tạo icon + chữ (chữ luôn được escape)
+rep('helper', /^([ \t]*)function getHealth\(m\)/m, (all, sp) =>
+  `${sp}function faHtml(icon, text) {\n` +
+  `${sp}  var d = document.createElement('span');\n` +
+  `${sp}  d.textContent = text == null ? '' : text;\n` +
+  `${sp}  return '<i class="fas ' + icon + '" aria-hidden="true"></i> ' + d.innerHTML;\n` +
+  `${sp}}\n\n${all}`);
 
-// 2. open() / close() không còn bật tắt bộ poll và còi
-const from = s.indexOf('function open(opts)'), to = s.indexOf('function setLang(l)');
-if (from < 0 || to < from) { console.error('Không tìm thấy open()/close(). Chưa sửa gì.'); process.exit(1); }
-const body = s.slice(from, to)
-  .replace(/^[ \t]*(clearInterval\(securityTimer\);|securityTimer = .*;|pollSecurityState\(\);|stopAlarmSiren\(\);|document\.(add|remove)EventListener\('(pointerdown|keydown)', unlockAlarmAudio.*)\n/gm, '');
-s = s.slice(0, from) + body + s.slice(to);
+rep('nút Doors', /(id="lay-doors-toggle" type="button">)[^<']*Doors/, '$1<i class="fas fa-door-closed"></i> Doors');
+rep('nút Alarms', /(id="lay-alarms-toggle" type="button">)[^<']*Alarms/, '$1<i class="fas fa-bell"></i> Alarms');
+rep('số Doors', /el\['doors-toggle'\]\.textContent = .*;/,
+  "el['doors-toggle'].innerHTML = faHtml('fa-door-closed', 'Doors (' + securityDoors.length + ')');");
+rep('số Alarms', /el\['alarms-toggle'\]\.textContent = .*;/,
+  "el['alarms-toggle'].innerHTML = faHtml('fa-bell', 'Alarms (' + securityZones.length + ')');");
+rep('banner báo động', /el\['alarm-next'\]\.textContent = '[^'\n]*' \+ count \+ (.*);/,
+  "el['alarm-next'].innerHTML = faHtml('fa-bell', count + $1);");
+rep('pin yếu', /el\['panel-battery'\]\.textContent = lowCount \? '[^'\n]*Low battery: ' \+ (.*) : '';/,
+  "el['panel-battery'].innerHTML = lowCount ? faHtml('fa-battery-quarter', 'Low battery: ' + $1) : '';");
+rep('ghi chú ALARM', /el\.note\.textContent = '[^'\n]*ALARM: ' \+ \(a\.door_name (.*);/,
+  "el.note.innerHTML = faHtml('fa-bell', 'ALARM: ' + (a.door_name $1);");
+rep('nút camera lỗi', /el\.next\.textContent =\s*'[^'\n]*' \+ (T\(\)\.next\.replace\('\{0\}', n\));/,
+  "el.next.innerHTML = faHtml('fa-exclamation-triangle', $1);");
+rep('nhãn trouble', /pin\.appendChild\(mk\('span', 'lay-security-label', \(z\.state === 'trouble' \? .*\);/,
+  "var label = mk('span', 'lay-security-label', z.name || ('Zone ' + z.zone_no));\n" +
+  "        if (z.state === 'trouble') label.innerHTML = faHtml('fa-exclamation-triangle', label.textContent);\n" +
+  "        pin.appendChild(label);");
+rep('danh sách tầng', /mk\('span', 'lay-warn', p\.not_online \+ '[^'\n]*'\)\n([ \t]*)\);/,
+  "mk('span', 'lay-warn', p.not_online + ' ')\n$1);\n$1node.lastChild.appendChild(mk('i', 'fas fa-exclamation-triangle'));");
+// Thanh nổi của patch_alarm (nếu đã vá)
+if (s.includes('floatBar.children[0]')) {
+  rep('thanh nổi', /floatBar\.children\[0\]\.textContent = '[^'\n]*' \+ activeAlarms\.length \+ (.*);/,
+    "floatBar.children[0].innerHTML = faHtml('fa-bell', activeAlarms.length + $1);");
+}
+s = s.replace(/\uFFFD+ ?/g, '');
 
-rep("el.overlay.classList.add('active');", "el.overlay.classList.add('active');\n    layoutReady = false;\n    updateFloatingAlarm();");
-rep("reload(true).then(function () {", "reload(true).then(function () {\n      layoutReady = true;\n      setTimeout(runPendingAlarm, 0);");
-rep("el.overlay.classList.remove('active');", "el.overlay.classList.remove('active');\n    layoutReady = false;\n    pendingAlarm = null;\n    updateFloatingAlarm();");
-
-// 3. Hàm mới + khởi động bộ theo dõi ngay khi trang tải
-rep("window.LayoutViewer = {", `var pendingAlarm = null, layoutReady = false, floatBar = null;
-
-  function isLayoutOpen() {
-    return !!(el.overlay && el.overlay.classList.contains('active'));
-  }
-
-  function runPendingAlarm() {
-    if (!pendingAlarm) return;
-    if (!isLayoutOpen()) {
-      open({ lang: typeof CURRENT_LANG !== 'undefined' ? CURRENT_LANG : lang });
-      return;
-    }
-    if (!layoutReady || !plans.length) return;
-    var a = pendingAlarm;
-    pendingAlarm = null;
-    focusActiveAlarm(a);
-  }
-
-  // Thanh báo động trên dashboard khi layout đang đóng
-  function updateFloatingAlarm() {
-    var show = activeAlarms.length > 0 && !isLayoutOpen();
-    if (!show) {
-      if (floatBar) floatBar.style.display = 'none';
-      return;
-    }
-    if (!floatBar) {
-      floatBar = mk('div');
-      floatBar.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:9500;display:flex;gap:8px;' +
-        'padding:8px;border-radius:10px;background:#0f172a;box-shadow:0 4px 18px rgba(0,0,0,.4)';
-      var go = mk('button'), mute = mk('button');
-      go.type = mute.type = 'button';
-      go.style.cssText = 'border:0;border-radius:6px;padding:9px 12px;background:#dc2626;color:#fff;font-weight:700;cursor:pointer';
-      mute.style.cssText = 'border:0;border-radius:6px;padding:9px 12px;background:#334155;color:#fff;font-weight:700;cursor:pointer';
-      go.onclick = function () {
-        pendingAlarm = activeAlarms[0];
-        runPendingAlarm();
-      };
-      mute.onclick = function () {
-        sirenMuted = true;
-        stopAlarmSiren();
-        updateFloatingAlarm();
-      };
-      floatBar.appendChild(go);
-      floatBar.appendChild(mute);
-      document.body.appendChild(floatBar);
-    }
-    floatBar.style.display = 'flex';
-    floatBar.children[0].textContent = '🚨 ' + activeAlarms.length + ' báo động · Xem vị trí';
-    floatBar.children[1].textContent = sirenMuted ? 'Đã tắt còi' : 'Tắt còi';
-  }
-
-  document.addEventListener('pointerdown', unlockAlarmAudio, { passive: true });
-  document.addEventListener('keydown', unlockAlarmAudio, { passive: true });
-  securityTimer = setInterval(pollSecurityState, 2500);
-  pollSecurityState();
-
-  window.LayoutViewer = {`);
-
-fs.writeFileSync(file + '.bak', raw);
+fs.writeFileSync(file + '.icons.bak', raw);
 fs.writeFileSync(file, raw.includes('\r\n') ? s.replace(/\n/g, '\r\n') : s);
-console.log('Đã vá ' + file + ' (bản cũ: ' + file + '.bak)');
+console.log('Đã vá ' + file + ' (bản cũ: ' + file + '.icons.bak)');
+if (missing.length) console.log('Chưa thay được: ' + missing.join(', '));
