@@ -1,52 +1,33 @@
-// Chạy: node patch_icons.cjs public/js/layout.js
-const fs = require('fs');
-const file = process.argv[2];
-if (!file) { console.error('Thiếu đường dẫn layout.js'); process.exit(1); }
-const raw = fs.readFileSync(file, 'utf8');
-let s = raw.replace(/\r\n/g, '\n');
-if (s.includes('function faHtml')) { console.log('File đã được vá, không làm gì.'); process.exit(0); }
-const missing = [];
-function rep(name, re, out) {
-  if (!re.test(s)) return missing.push(name);
-  s = s.replace(re, out);
-}
+Mình sẽ kiểm tra Font Awesome đang được nạp từ đâu, rồi thay các ký tự bị lỗi bằng icon.
 
-// Hàm tạo icon + chữ (chữ luôn được escape)
-rep('helper', /^([ \t]*)function getHealth\(m\)/m, (all, sp) =>
-  `${sp}function faHtml(icon, text) {\n` +
-  `${sp}  var d = document.createElement('span');\n` +
-  `${sp}  d.textContent = text == null ? '' : text;\n` +
-  `${sp}  return '<i class="fas ' + icon + '" aria-hidden="true"></i> ' + d.innerHTML;\n` +
-  `${sp}}\n\n${all}`);
+Mình đã viết bản vá `patch_icons.cjs`, thay các ký tự `⚠`, `🚨` và `������` trong `layout.js` bằng icon Font Awesome. Chạy ở thư mục gốc:
 
-rep('nút Doors', /(id="lay-doors-toggle" type="button">)[^<']*Doors/, '$1<i class="fas fa-door-closed"></i> Doors');
-rep('nút Alarms', /(id="lay-alarms-toggle" type="button">)[^<']*Alarms/, '$1<i class="fas fa-bell"></i> Alarms');
-rep('số Doors', /el\['doors-toggle'\]\.textContent = .*;/,
-  "el['doors-toggle'].innerHTML = faHtml('fa-door-closed', 'Doors (' + securityDoors.length + ')');");
-rep('số Alarms', /el\['alarms-toggle'\]\.textContent = .*;/,
-  "el['alarms-toggle'].innerHTML = faHtml('fa-bell', 'Alarms (' + securityZones.length + ')');");
-rep('banner báo động', /el\['alarm-next'\]\.textContent = '[^'\n]*' \+ count \+ (.*);/,
-  "el['alarm-next'].innerHTML = faHtml('fa-bell', count + $1);");
-rep('pin yếu', /el\['panel-battery'\]\.textContent = lowCount \? '[^'\n]*Low battery: ' \+ (.*) : '';/,
-  "el['panel-battery'].innerHTML = lowCount ? faHtml('fa-battery-quarter', 'Low battery: ' + $1) : '';");
-rep('ghi chú ALARM', /el\.note\.textContent = '[^'\n]*ALARM: ' \+ \(a\.door_name (.*);/,
-  "el.note.innerHTML = faHtml('fa-bell', 'ALARM: ' + (a.door_name $1);");
-rep('nút camera lỗi', /el\.next\.textContent =\s*'[^'\n]*' \+ (T\(\)\.next\.replace\('\{0\}', n\));/,
-  "el.next.innerHTML = faHtml('fa-exclamation-triangle', $1);");
-rep('nhãn trouble', /pin\.appendChild\(mk\('span', 'lay-security-label', \(z\.state === 'trouble' \? .*\);/,
-  "var label = mk('span', 'lay-security-label', z.name || ('Zone ' + z.zone_no));\n" +
-  "        if (z.state === 'trouble') label.innerHTML = faHtml('fa-exclamation-triangle', label.textContent);\n" +
-  "        pin.appendChild(label);");
-rep('danh sách tầng', /mk\('span', 'lay-warn', p\.not_online \+ '[^'\n]*'\)\n([ \t]*)\);/,
-  "mk('span', 'lay-warn', p.not_online + ' ')\n$1);\n$1node.lastChild.appendChild(mk('i', 'fas fa-exclamation-triangle'));");
-// Thanh nổi của patch_alarm (nếu đã vá)
-if (s.includes('floatBar.children[0]')) {
-  rep('thanh nổi', /floatBar\.children\[0\]\.textContent = '[^'\n]*' \+ activeAlarms\.length \+ (.*);/,
-    "floatBar.children[0].innerHTML = faHtml('fa-bell', activeAlarms.length + $1);");
-}
-s = s.replace(/\uFFFD+ ?/g, '');
+```bash
+node patch_icons.cjs public/js/layout.js
+```
 
-fs.writeFileSync(file + '.icons.bak', raw);
-fs.writeFileSync(file, raw.includes('\r\n') ? s.replace(/\n/g, '\r\n') : s);
-console.log('Đã vá ' + file + ' (bản cũ: ' + file + '.icons.bak)');
-if (missing.length) console.log('Chưa thay được: ' + missing.join(', '));
+Bản cũ được lưu thành `layout.js.icons.bak`. Mình đã chạy thử trên bản trong repo (sau bản vá báo động), không còn ký tự lỗi.
+
+**Kiểm tra Font Awesome:** mình không thấy `index.html` trong repo nạp thư viện này. Nếu sau khi vá mà icon không hiện, hoặc server không có internet, bạn cài bản chạy nội bộ:
+
+1. Cài thư viện:
+
+```bash
+npm install @fortawesome/fontawesome-free@6
+```
+
+2. Thêm vào `server.js`, cạnh dòng `express.static`:
+
+```js
+app.use('/vendor/fa', express.static(path.join(__dirname, 'node_modules/@fortawesome/fontawesome-free')));
+```
+
+3. Thêm vào `<head>` của `index.html`:
+
+```html
+<link rel="stylesheet" href="/vendor/fa/css/all.min.css">
+```
+
+Sau đó tăng `layout.js?v=` thêm 1, khởi động lại Node và nhấn Ctrl+F5.
+
+Chữ tiếng Việt hoặc tiếng Trung mà cũng thành `�` thì là do file bị lưu sai mã hóa. Trong MobaTextEditor, hãy lưu `layout.js` dạng **UTF-8**. `server.js` bạn gửi trước đó đã bị lỗi dấu (`Khá»›p`, `kh?p`), nên cũng cần kiểm tra file này.
