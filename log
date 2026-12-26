@@ -1,66 +1,94 @@
-Hiệu ứng tỏa cần sửa cả `layout.css` và `layout.js`. CSS của bạn đã có `@keyframes layConeSpread`, nhưng `layout.js` chưa tạo phần tử sóng nào.
+// Chạy: node patch_alarm.cjs public/js/layout.js
+const fs = require('fs');
+const file = process.argv[2];
+if (!file) { console.error('Thiếu đường dẫn layout.js'); process.exit(1); }
+const raw = fs.readFileSync(file, 'utf8');
+let s = raw.replace(/\r\n/g, '\n');
+if (s.includes('runPendingAlarm')) { console.log('File đã được vá, không làm gì.'); process.exit(0); }
 
-## 1. Hình nón vàng đậm và tỏa ra
-
-**`layout.css`:** thay 2 khối `.lay-cone.cust { ... }` và `.lay-cone-wave { ... }` bằng đoạn dưới, giữ nguyên `@keyframes layConeSpread`:
-
-```css
-.lay-cone.cust {
-  fill: rgba(245, 184, 0, .40) !important;
-  stroke: #e0a100 !important;
-  stroke-opacity: 1 !important;
-  stroke-width: 1.8;
+function rep(a, b) {
+  if (!s.includes(a)) { console.error('Không tìm thấy đoạn: ' + a + '\nChưa sửa gì.'); process.exit(1); }
+  s = s.replace(a, () => b);
 }
-.lay-cone.cust.sel { fill: rgba(245, 184, 0, .55) !important; stroke-width: 2.5; }
 
-.lay-cone-wave {
-  fill: rgba(245, 184, 0, .50);
-  stroke: #f0ad00;
-  stroke-width: 1.5;
-  vector-effect: non-scaling-stroke;
-  pointer-events: none;
-  animation: layConeSpread 2.4s ease-out infinite;
-}
-```
+// 1. Poll báo động cả khi layout đang đóng
+rep("if (securityPollBusy || !el.overlay || !el.overlay.classList.contains('active')) return;",
+    "if (securityPollBusy) return;");
+rep("if (plan) loadSecurityMapData(plan.id);", "if (plan && isLayoutOpen()) loadSecurityMapData(plan.id);");
+rep("if (newAlarm) focusActiveAlarm(newAlarm);",
+    "if (newAlarm) pendingAlarm = newAlarm;\n      if (!next.length) pendingAlarm = null;\n      runPendingAlarm();");
+rep("if (!el['alarm-hud']) return;", "updateFloatingAlarm();\n    if (!el['alarm-hud']) return;");
 
-**`layout.js`:** trong `drawAll`, ngay sau dòng `el.cones.appendChild(c);` thêm:
+// 2. open() / close() không còn bật tắt bộ poll và còi
+const from = s.indexOf('function open(opts)'), to = s.indexOf('function setLang(l)');
+if (from < 0 || to < from) { console.error('Không tìm thấy open()/close(). Chưa sửa gì.'); process.exit(1); }
+const body = s.slice(from, to)
+  .replace(/^[ \t]*(clearInterval\(securityTimer\);|securityTimer = .*;|pollSecurityState\(\);|stopAlarmSiren\(\);|document\.(add|remove)EventListener\('(pointerdown|keydown)', unlockAlarmAudio.*)\n/gm, '');
+s = s.slice(0, from) + body + s.slice(to);
 
-```js
-      if (yellow && !m.planned) {
-        var wave = document.createElementNS(SVGNS, 'path');
-        wave.setAttribute('d', conePath(m));
-        wave.setAttribute('class', 'lay-cone-wave');
-        wave.style.transformOrigin = (m.x * W) + 'px ' + (m.y * H) + 'px';
-        // giữ nhịp sóng khi layout tự vẽ lại mỗi 15 giây
-        wave.style.animationDelay = -(Date.now() % 2400) + 'ms';
-        el.cones.appendChild(wave);
-      }
-```
+rep("el.overlay.classList.add('active');", "el.overlay.classList.add('active');\n    layoutReady = false;\n    updateFloatingAlarm();");
+rep("reload(true).then(function () {", "reload(true).then(function () {\n      layoutReady = true;\n      setTimeout(runPendingAlarm, 0);");
+rep("el.overlay.classList.remove('active');", "el.overlay.classList.remove('active');\n    layoutReady = false;\n    pendingAlarm = null;\n    updateFloatingAlarm();");
 
-Trong `drawSelCones`, **bắt buộc** đổi dòng `var paths = el.cones.children;` thành dòng dưới, nếu không khi chọn camera sẽ tô nhầm hình nón:
+// 3. Hàm mới + khởi động bộ theo dõi ngay khi trang tải
+rep("window.LayoutViewer = {", `var pendingAlarm = null, layoutReady = false, floatBar = null;
 
-```js
-    var paths = el.cones.querySelectorAll('path.lay-cone');
-```
+  function isLayoutOpen() {
+    return !!(el.overlay && el.overlay.classList.contains('active'));
+  }
 
-## 2. Kích thước icon cửa từ và alarm (`layout.css`)
+  function runPendingAlarm() {
+    if (!pendingAlarm) return;
+    if (!isLayoutOpen()) {
+      open({ lang: typeof CURRENT_LANG !== 'undefined' ? CURRENT_LANG : lang });
+      return;
+    }
+    if (!layoutReady || !plans.length) return;
+    var a = pendingAlarm;
+    pendingAlarm = null;
+    focusActiveAlarm(a);
+  }
 
-**Cửa từ**
+  // Thanh báo động trên dashboard khi layout đang đóng
+  function updateFloatingAlarm() {
+    var show = activeAlarms.length > 0 && !isLayoutOpen();
+    if (!show) {
+      if (floatBar) floatBar.style.display = 'none';
+      return;
+    }
+    if (!floatBar) {
+      floatBar = mk('div');
+      floatBar.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:9500;display:flex;gap:8px;' +
+        'padding:8px;border-radius:10px;background:#0f172a;box-shadow:0 4px 18px rgba(0,0,0,.4)';
+      var go = mk('button'), mute = mk('button');
+      go.type = mute.type = 'button';
+      go.style.cssText = 'border:0;border-radius:6px;padding:9px 12px;background:#dc2626;color:#fff;font-weight:700;cursor:pointer';
+      mute.style.cssText = 'border:0;border-radius:6px;padding:9px 12px;background:#334155;color:#fff;font-weight:700;cursor:pointer';
+      go.onclick = function () {
+        pendingAlarm = activeAlarms[0];
+        runPendingAlarm();
+      };
+      mute.onclick = function () {
+        sirenMuted = true;
+        stopAlarmSiren();
+        updateFloatingAlarm();
+      };
+      floatBar.appendChild(go);
+      floatBar.appendChild(mute);
+      document.body.appendChild(floatBar);
+    }
+    floatBar.style.display = 'flex';
+    floatBar.children[0].textContent = '🚨 ' + activeAlarms.length + ' báo động · Xem vị trí';
+    floatBar.children[1].textContent = sirenMuted ? 'Đã tắt còi' : 'Tắt còi';
+  }
 
-| Selector | Thuộc tính | Hiện tại |
-|---|---|---|
-| `.lay-security-door` | `width`, `height` (khung) | 20px |
-| `.lay-security-door-icon` và `font-size` trong `.lay-security-door` | hình cửa bên trong | 11px |
-| `.lay-security-badge` | chuông nhỏ ở góc | 15px |
+  document.addEventListener('pointerdown', unlockAlarmAudio, { passive: true });
+  document.addEventListener('keydown', unlockAlarmAudio, { passive: true });
+  securityTimer = setInterval(pollSecurityState, 2500);
+  pollSecurityState();
 
-**Alarm:** sửa ở **khối cuối file**, dưới comment `Exact visual port of camera_map_alarms.css`. Các khối alarm phía trên bị khối này ghi đè.
+  window.LayoutViewer = {`);
 
-| Selector | Thuộc tính | Hiện tại |
-|---|---|---|
-| `.lay-security-alarm` | `width`, `height` (vùng bấm) | 26px |
-| `.lay-security-alarm .lay-security-diamond` | hình thoi | 19px |
-| `.lay-security-alarm .lay-security-alarm-icon` | chuông | 12px |
-| `.lay-security-alarm.st-alarm .lay-security-diamond` | hình thoi khi đang báo động | 24px |
-| `.lay-security-alarm.st-trouble .lay-security-alarm-icon` | cờ lê khi lỗi | 9px |
-
-Khi phóng to hoặc thu nhỏ, nên đổi cả khung, hình thoi và icon theo cùng tỉ lệ. Sửa xong nhấn **Ctrl+F5**.
+fs.writeFileSync(file + '.bak', raw);
+fs.writeFileSync(file, raw.includes('\r\n') ? s.replace(/\n/g, '\r\n') : s);
+console.log('Đã vá ' + file + ' (bản cũ: ' + file + '.bak)');
