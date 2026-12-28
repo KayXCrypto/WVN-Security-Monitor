@@ -1,4 +1,4 @@
-/* door_alert.js — thanh cảnh báo ở đầu trang: vị trí, tên, ảnh camera gần nhất */
+/* door_alert.js — hộp cảnh báo giữa màn hình: vị trí, tên, ảnh camera gần nhất */
 (function () {
   var POLL_MS = 2500, MAX_SHOW = 3;
   var box = null, cards = {}, hidden = {}, busy = false;
@@ -47,13 +47,14 @@
   }
 
   function createCard(a, key) {
-    var card = mk('div', 'display:flex;gap:12px;align-items:center;padding:8px 14px;background:#b91c1c;color:#fff;' +
-      'border-bottom:2px solid #fff;font:14px Arial,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.35)');
-    var pic = mk('div', 'width:160px;height:90px;flex:0 0 160px;background:#0f172a;display:flex;' +
+    var card = mk('div', 'display:flex;flex-wrap:wrap;flex:0 0 auto;gap:16px;align-items:center;padding:18px;box-sizing:border-box;' +
+      'width:min(820px,94vw);background:#b91c1c;color:#fff;border:3px solid #fff;border-radius:14px;' +
+      'font:15px Arial,sans-serif;box-shadow:0 12px 50px rgba(0,0,0,.6)');
+    var pic = mk('div', 'width:min(360px,100%);aspect-ratio:16/9;flex:0 0 auto;background:#0f172a;display:flex;' +
       'align-items:center;justify-content:center;font-size:12px', 'Đang tải ảnh…');
 
-    var info = mk('div', 'flex:1;min-width:0;line-height:1.55');
-    var title = mk('div', 'font-size:18px;font-weight:700');
+    var info = mk('div', 'flex:1;min-width:240px;line-height:1.7');
+    var title = mk('div', 'font-size:22px;font-weight:700');
     title.appendChild(icon('fa-bell'));
     title.appendChild(document.createTextNode(' CẢNH BÁO: ' + (a.door_name || a.name || 'Zone ' + a.zone_no)));
     var place = [a.map_building, a.map_name, a.panel_name && 'Tủ ' + a.panel_name,
@@ -71,9 +72,7 @@
     go.type = close.type = 'button';
     close.title = 'Ẩn cảnh báo này (không tắt còi)';
     close.onclick = function () {
-      hidden[key] = true;
-      card.remove();
-      delete cards[key];
+      dismiss(key);
     };
 
     [pic, info, go, close].forEach(function (n) { card.appendChild(n); });
@@ -92,6 +91,7 @@
       go.style.display = '';
       go.onclick = function () {
         if (!window.LayoutViewer) return;
+        Object.keys(cards).forEach(dismiss); // đóng hộp để thấy layout
         window.LayoutViewer.open({
           lang: typeof CURRENT_LANG !== 'undefined' ? CURRENT_LANG : 'vi',
           locate: { ip: cam.marker.ip, name: cam.marker.name, nvr: cam.nvr, ch: cam.ch }
@@ -102,9 +102,25 @@
     return card;
   }
 
+  function dismiss(key) {
+    hidden[key] = true;
+    if (cards[key]) cards[key].remove();
+    delete cards[key];
+    toggle();
+  }
+  function toggle() {
+    if (box) box.style.display = Object.keys(cards).length ? 'flex' : 'none';
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || !Object.keys(cards).length) return;
+    e.stopImmediatePropagation();
+    Object.keys(cards).forEach(dismiss);
+  }, true);
+
   function render(alarms) {
     if (!box) {
-      box = mk('div', 'position:fixed;top:0;left:0;right:0;z-index:9600;max-height:50vh;overflow:auto');
+      box = mk('div', 'position:fixed;inset:0;z-index:9600;display:none;flex-direction:column;align-items:center;' +
+        'justify-content:safe center;gap:12px;padding:16px;overflow:auto;background:rgba(0,0,0,.65)');
       box.id = 'door-alert';
       document.body.appendChild(box);
     }
@@ -122,6 +138,7 @@
     Object.keys(cards).forEach(function (key) {
       if (!keep[key]) { cards[key].remove(); delete cards[key]; }
     });
+    toggle();
   }
 
   function poll() {
