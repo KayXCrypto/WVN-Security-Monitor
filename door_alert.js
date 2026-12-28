@@ -3,6 +3,23 @@
   var POLL_MS = 2500, MAX_SHOW = 3;
   var box = null, cards = {}, hidden = {}, busy = false;
 
+  // Đèn báo động tự vẽ (SVG), nhấp nháy bằng CSS
+  var BEACON = '<svg viewBox="0 0 120 120" width="100%" height="100%" aria-hidden="true">' +
+    '<circle class="da-glow" cx="60" cy="62" r="50" fill="#fde047"/>' +
+    '<g class="da-rays" stroke="#fde047" stroke-width="7" stroke-linecap="round">' +
+    '<path d="M60 6V20M22 20L32 31M98 20L88 31M6 58H22M98 58H114"/></g>' +
+    '<path d="M32 92V62a28 28 0 0 1 56 0v30Z" fill="#ef4444" stroke="#fff" stroke-width="3"/>' +
+    '<circle class="da-lamp" cx="60" cy="68" r="14" fill="#fef08a"/>' +
+    '<path d="M42 80V62a18 18 0 0 1 14-17" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".7"/>' +
+    '<rect x="22" y="90" width="76" height="20" rx="6" fill="#111827" stroke="#fff" stroke-width="3"/></svg>';
+
+  var style = document.createElement('style');
+  style.textContent = '.da-glow{animation:daGlow .7s steps(2,jump-none) infinite}' +
+    '.da-rays,.da-lamp{animation:daBlink .7s steps(2,jump-none) infinite}' +
+    '@keyframes daGlow{from{opacity:.55}to{opacity:0}}' +
+    '@keyframes daBlink{from{opacity:1}to{opacity:.15}}';
+  document.head.appendChild(style);
+
   function mk(tag, css, text) {
     var e = document.createElement(tag);
     if (css) e.style.cssText = css;
@@ -48,7 +65,7 @@
 
   function createCard(a, key) {
     var card = mk('div', 'display:flex;flex-wrap:wrap;flex:0 0 auto;gap:16px;align-items:center;padding:18px;box-sizing:border-box;' +
-      'width:min(820px,94vw);background:#b91c1c;color:#fff;border:3px solid #fff;border-radius:14px;' +
+      'width:min(900px,94vw);background:#b91c1c;color:#fff;border:3px solid #fff;border-radius:14px;' +
       'font:15px Arial,sans-serif;box-shadow:0 12px 50px rgba(0,0,0,.6)');
     var pic = mk('div', 'width:min(360px,100%);aspect-ratio:16/9;flex:0 0 auto;background:#0f172a;display:flex;' +
       'align-items:center;justify-content:center;font-size:12px', 'Đang tải ảnh…');
@@ -75,7 +92,10 @@
       dismiss(key);
     };
 
-    [pic, info, go, close].forEach(function (n) { card.appendChild(n); });
+    var beacon = mk('div', 'width:110px;height:110px;flex:0 0 110px');
+    beacon.innerHTML = BEACON;
+
+    [beacon, pic, info, go, close].forEach(function (n) { card.appendChild(n); });
 
     nearestCamera(a).then(function (cam) {
       if (!cam) { pic.textContent = 'Không có camera'; return; }
