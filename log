@@ -1,25 +1,25 @@
-$path = "HKLM:\SOFTWARE\WOW6432Node\TrendMicro\PC-cillinNTCorp\CurrentVersion"
+Mình sẽ viết một file riêng `door_alert.js` để không phải sửa `layout.js`, rồi chạy thử bằng dữ liệu giả.
 
-$data = Get-ItemProperty $path -ErrorAction Stop
+Mình đã viết `door_alert.js`: khi có báo động, **đầu trang hiện thanh đỏ gồm tên, vị trí, thời gian và ảnh camera gần nhất**. Mình đã chạy thử bằng dữ liệu giả, chưa thử trên server thật.
 
-$domain = $data.Domain
+**1.** Chép file vào `/var/www/dashboard/public/js/`.
 
-switch ($domain) {
-    "0301_usb non usb control" {
-        $permission = "USB ALLOWED"
-    }
-    "01_default" {
-        $permission = "USB BLOCKED"
-    }
-    default {
-        $permission = "UNKNOWN - CHECK IT"
-    }
-}
+**2.** Thêm vào `public/index.html`, **sau** dòng nạp `layout.js`:
 
-[PSCustomObject]@{
-    ComputerName = $env:COMPUTERNAME
-    Domain       = $domain
-    USBPolicy    = $permission
-    ApexServer   = $data.Server
-    Connected    = $data.ConnToServer
-}
+```html
+<script src="./js/door_alert.js?v=1"></script>
+```
+
+**3.** Nhấn **Ctrl+F5**. File này cần Font Awesome và route `/api/camera-thumb` bạn đã làm, không cần restart PM2.
+
+Cách hoạt động:
+- Tối đa 3 cảnh báo cùng lúc, tự mất khi zone hết `alarm`.
+- Nút **×** chỉ ẩn thẻ, không tắt còi.
+- **Xem vị trí** mở layout tại camera gần nhất.
+- Ảnh là của **camera nằm gần nhất trên bản vẽ**, có thể không quay trúng cửa (bị tường che hoặc quay hướng khác).
+
+Hiện thanh này báo **mọi zone đang `alarm`**, vì layout của bạn đang hiện `Doors (0)`, tức chưa có cửa nào ở tầng này. Khi đã liên kết zone với cửa và chỉ muốn báo cửa từ, bạn bỏ dấu `//` ở dòng này trong file:
+
+```js
+if (!a.linked_door_id) return;
+```
