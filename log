@@ -1,52 +1,40 @@
-Cả hai làm được: nền đen xử lý bằng CSS trong `door_alert.js`, còn tiếng còi nằm ở `layout.js`.
+Trong `public/js/layout.js`, bạn thay 3 hàm. `syncAlarmSiren` giữ nguyên.
 
-## Bỏ nền đen video
-
-Mình đã sửa trong `door_alert.js` bằng `mix-blend-mode: screen`, phần đen sẽ hòa vào nền khung. Chép đè file và tăng số `?v=`.
-
-## Tiếng chuông hú
-
-Trong `public/js/layout.js`, thay **cả hai hàm** `playAlarmTone` và `stopAlarmSiren` bằng:
+**1.** Thay `playAlarmTone` và `stopAlarmSiren` (kể cả dòng `var sirenNodes` và đoạn còi hú ở tin trước, nếu đã thêm) bằng:
 
 ```js
-  var sirenNodes = null;
+  var sirenAudio = new Audio('./sounds/alarm.mp3');
+  sirenAudio.loop = true;      // lặp liên tục đến khi hết báo động
+  sirenAudio.preload = 'auto';
+  sirenAudio.volume = 1;       // âm lượng 0 → 1
 
-  // Còi hú liên tục: cao độ lên xuống
   function playAlarmTone() {
-    if (sirenNodes || sirenMuted || !activeAlarms.length || !audioCtx || audioCtx.state !== 'running') return;
-    var osc = audioCtx.createOscillator(), lfo = audioCtx.createOscillator();
-    var depth = audioCtx.createGain(), vol = audioCtx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.value = 950;   // cao độ giữa
-    lfo.frequency.value = 0.6;   // tốc độ hú (lần/giây)
-    depth.gain.value = 350;      // biên độ lên xuống
-    vol.gain.value = 0.15;       // âm lượng
-    lfo.connect(depth); depth.connect(osc.frequency);
-    osc.connect(vol); vol.connect(audioCtx.destination);
-    osc.start(); lfo.start();
-    sirenNodes = [osc, lfo, vol];
+    if (sirenMuted || !activeAlarms.length || !sirenAudio.paused) return;
+    var p = sirenAudio.play();
+    if (p && p.catch) {
+      p.catch(function (e) { console.warn('Chưa phát được còi:', e.message); });
+    }
   }
 
   function stopAlarmSiren() {
     if (sirenTimer) clearInterval(sirenTimer);
     sirenTimer = null;
-    if (sirenNodes) {
-      sirenNodes[0].stop();
-      sirenNodes[1].stop();
-      sirenNodes[2].disconnect();
-      sirenNodes = null;
-    }
+    sirenAudio.pause();
+    sirenAudio.currentTime = 0;
   }
 ```
 
-Tăng `layout.js?v=` rồi nhấn **Ctrl+F5**. Sau khi tải trang, cần **click một lần** thì trình duyệt mới cho phát tiếng.
+**2.** Thay `unlockAlarmAudio` bằng:
 
-## Ảnh camera "Không tải được ảnh"
-
-Ảnh của bạn cho thấy cả 2 cảnh báo đều không tải được ảnh. Bạn đang chạy ở `localhost:3001`, hãy mở thử:
-
+```js
+  function unlockAlarmAudio() {
+    playAlarmTone();
+    syncAlarmSiren();
+  }
 ```
-http://localhost:3001/api/camera-thumb?nvr_ip=10.69.248.234&channel=3
-```
 
-Trang sẽ cho biết lỗi. Hai nguyên nhân hay gặp là `config.json` trên máy này thiếu `cameraImage.apiKey`, hoặc máy này không kết nối được tới `10.69.22.130`.
+**3.** Đặt file mp3 vào **`public/sounds/alarm.mp3`** (tạo thư mục `sounds` nếu chưa có).
+
+**4.** Tăng `layout.js?v=` trong `index.html` rồi nhấn **Ctrl+F5**.
+
+Trình duyệt vẫn yêu cầu **click một lần** sau khi tải trang mới cho phát tiếng. Nếu không nghe gì, mở `http://10.69.240.42/sounds/alarm.mp3` để kiểm tra file đã nằm đúng chỗ.
