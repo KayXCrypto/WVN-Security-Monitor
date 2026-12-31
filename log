@@ -1,57 +1,17 @@
-/* door_card.js — chia ô cửa từ làm 2: trái là 2 hình tròn, phải là các biểu tượng cửa lỗi */
-(function () {
-  var TEXT = {
-    zh: ['报警', '故障', '旁路', '主机离线', '电量低'],
-    vi: ['Báo động', 'Sự cố', 'Bỏ qua', 'Tủ offline', 'Pin yếu'],
-    en: ['Alarm', 'Trouble', 'Bypass', 'Panel offline', 'Low battery']
-  };
-  var ITEMS = [['alarm', 'fa-bell', '#ef4444'], ['trouble', 'fa-wrench', '#f59e0b'], ['bypass', 'fa-ban', '#94a3b8'],
-    ['offline', 'fa-plug-circle-xmark', '#ef4444'], ['low_battery', 'fa-battery-quarter', '#facc15']];
+Trong `public/js/door_card.js`, thêm đoạn này ngay dưới dòng `split.appendChild(right);`:
 
-  var circle = document.getElementById('magnetdoor-abnormal');
-  if (!circle) return;
-  var row = circle.parentElement.parentElement, card = circle.closest('.card');
-  if (!row || row === card) return;
-
-  var split = document.createElement('div');
-  split.style.cssText = 'display:flex;flex:1;min-height:0;align-items:center;gap:10px';
-  var left = document.createElement('div'), right = document.createElement('div');
-  left.style.cssText = 'flex:1;min-width:0;display:flex;justify-content:center';
-  right.style.cssText = 'flex:1;min-width:0;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;' +
-    'border-left:1px solid #334155;padding-left:10px';
-  row.parentNode.insertBefore(split, row);
-  left.appendChild(row);
-  split.appendChild(left);
-  split.appendChild(right);
-
-  var cells = ITEMS.map(function (it) {
-    var cell = document.createElement('div');
-    cell.style.cssText = 'text-align:center;color:#fff';
-    cell.innerHTML = '<div style="font-size:20px;font-weight:700;white-space:nowrap">' +
-      '<i class="fas ' + it[1] + '" style="color:' + it[2] + '"></i> <b>-</b></div>' +
-      '<small style="color:#cbd5e1"></small>';
-    right.appendChild(cell);
-    return cell;
+```js
+  // Thu nhỏ 2 hình tròn bên trái: đổi số 70 để to hoặc nhỏ hơn
+  left.querySelectorAll('.circle').forEach(function (c) {
+    c.style.setProperty('width', '70px', 'important');
+    c.style.setProperty('height', '70px', 'important');
+    c.style.setProperty('min-width', '0', 'important');
+    c.style.setProperty('min-height', '0', 'important');
+    c.style.setProperty('font-size', '20px', 'important');
   });
+  row.style.gap = '12px';
+```
 
-  function lang() {
-    var l = String(typeof CURRENT_LANG !== 'undefined' ? CURRENT_LANG : 'vi').toLowerCase();
-    return TEXT[l] || (l === 'cn' ? TEXT.zh : TEXT.vi);
-  }
+Đổi `door_card.js?v=1` thành `?v=2` trong `index.html` rồi nhấn **Ctrl+F5**, không cần restart PM2.
 
-  function refresh() {
-    var t = lang();
-    cells.forEach(function (c, i) { c.querySelector('small').textContent = t[i]; });
-    fetch('/api/security-map/counts')
-      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (j) {
-        cells.forEach(function (c, i) { c.querySelector('b').textContent = j.totals[ITEMS[i][0]]; });
-      })
-      .catch(function () {
-        cells.forEach(function (c) { c.querySelector('b').textContent = '-'; });
-      });
-  }
-
-  setInterval(refresh, 5000);
-  refresh();
-})();
+Muốn to hơn thì dùng `85px` và chữ `24px`, nhỏ hơn thì `55px` và `16px`.
