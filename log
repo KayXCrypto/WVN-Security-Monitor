@@ -1,93 +1,57 @@
-Có **3 file, 6 chỗ**. Nếu đã chạy `patch_floor.cjs` thì bạn không cần sửa tay.
+/* door_card.js — chia ô cửa từ làm 2: trái là 2 hình tròn, phải là các biểu tượng cửa lỗi */
+(function () {
+  var TEXT = {
+    zh: ['报警', '故障', '旁路', '主机离线', '电量低'],
+    vi: ['Báo động', 'Sự cố', 'Bỏ qua', 'Tủ offline', 'Pin yếu'],
+    en: ['Alarm', 'Trouble', 'Bypass', 'Panel offline', 'Low battery']
+  };
+  var ITEMS = [['alarm', 'fa-bell', '#ef4444'], ['trouble', 'fa-wrench', '#f59e0b'], ['bypass', 'fa-ban', '#94a3b8'],
+    ['offline', 'fa-plug-circle-xmark', '#ef4444'], ['low_battery', 'fa-battery-quarter', '#facc15']];
 
-## `public/js/layout.js`
+  var circle = document.getElementById('magnetdoor-abnormal');
+  if (!circle) return;
+  var row = circle.parentElement.parentElement, card = circle.closest('.card');
+  if (!row || row === card) return;
 
-**1.** Tìm `function fillPlanLabel(node, p)`. Thay **cả hàm** (đến ngay trước `function setPlanBtn()`) bằng:
+  var split = document.createElement('div');
+  split.style.cssText = 'display:flex;flex:1;min-height:0;align-items:center;gap:10px';
+  var left = document.createElement('div'), right = document.createElement('div');
+  left.style.cssText = 'flex:1;min-width:0;display:flex;justify-content:center';
+  right.style.cssText = 'flex:1;min-width:0;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;' +
+    'border-left:1px solid #334155;padding-left:10px';
+  row.parentNode.insertBefore(split, row);
+  left.appendChild(row);
+  split.appendChild(left);
+  split.appendChild(right);
 
-```js
-  var planCounts = {};
+  var cells = ITEMS.map(function (it) {
+    var cell = document.createElement('div');
+    cell.style.cssText = 'text-align:center;color:#fff';
+    cell.innerHTML = '<div style="font-size:20px;font-weight:700;white-space:nowrap">' +
+      '<i class="fas ' + it[1] + '" style="color:' + it[2] + '"></i> <b>-</b></div>' +
+      '<small style="color:#cbd5e1"></small>';
+    right.appendChild(cell);
+    return cell;
+  });
 
-  function planKey(p) {
-    return String(p.building || '').toLowerCase() + '|' + String(p.name || '').toLowerCase();
+  function lang() {
+    var l = String(typeof CURRENT_LANG !== 'undefined' ? CURRENT_LANG : 'vi').toLowerCase();
+    return TEXT[l] || (l === 'cn' ? TEXT.zh : TEXT.vi);
   }
 
-  function addCount(node, icon, n, title, warn) {
-    var span = mk('span', warn ? 'lay-warn' : null);
-    span.title = title;
-    span.style.marginLeft = '8px';
-    span.appendChild(mk('i', 'fas ' + icon));
-    span.appendChild(document.createTextNode(' ' + n));
-    node.appendChild(span);
+  function refresh() {
+    var t = lang();
+    cells.forEach(function (c, i) { c.querySelector('small').textContent = t[i]; });
+    fetch('/api/security-map/counts')
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (j) {
+        cells.forEach(function (c, i) { c.querySelector('b').textContent = j.totals[ITEMS[i][0]]; });
+      })
+      .catch(function () {
+        cells.forEach(function (c) { c.querySelector('b').textContent = '-'; });
+      });
   }
 
-  function fillPlanLabel(node, p) {
-    node.appendChild(document.createTextNode(p.name + ' (' + p.pins + ')'));
-    if (p.not_online) addCount(node, 'fa-video', p.not_online, 'Camera lỗi', true);
-    var c = planCounts[planKey(p)];
-    if (c) {
-      addCount(node, 'fa-door-closed', c.doors, 'Cửa từ');
-      addCount(node, 'fa-bell', c.alarms, 'Alarm');
-    }
-  }
-
-  function loadPlanCounts() {
-    getJSON('/api/security-map/counts').then(function (j) {
-      (j.maps || []).forEach(function (m) { planCounts[planKey(m)] = m; });
-      fillPlanSelect();
-    }).catch(function () { });
-  }
-```
-
-**2.** Tìm `function reload(first) {`, thêm ngay dòng dưới:
-
-```js
-    loadPlanCounts();
-```
-
-**3.** Tìm `function openSecurityCard(entity, kind) {`, thêm ngay dòng dưới:
-
-```js
-    select(null);
-```
-
-**4.** Trong `showCard`, ngay **trên** dòng `el.card.innerHTML = '';` thêm:
-
-```js
-    el.card.classList.remove('security-inspector');
-```
-
-## `public/index.html`
-
-**5.** Ngay trên `</body>` thêm:
-
-```html
-<script src="./js/door_card.js?v=1"></script>
-```
-
-Đồng thời đổi `layout.js?v=10` thành `?v=11`, và `door_alert.js?v=1` thành `?v=5`.
-
-## `securityMapApi.js`
-
-**6.** Ngay **trên** dòng `r.get('/health', ...` thêm:
-
-```js
-  r.get('/counts', safe(async (_req, res) => {
-    const [maps, states, panels, low] = await Promise.all([
-      pool.query(`
-        SELECT m.name, COALESCE(m.building, '') AS building,
-          (SELECT COUNT(*) FROM itsec_security_door d WHERE d.map_id = m.id)::int AS doors,
-          (SELECT COUNT(*) FROM itsec_ip_alarm_zones z
-             LEFT JOIN itsec_security_door d ON d.id = z.linked_door_id
-            WHERE z.map_id = m.id OR d.map_id = m.id)::int AS alarms
-        FROM itsec_camera_map m`),
-      pool.query('SELECT state, COUNT(*)::int AS n FROM itsec_ip_alarm_zones GROUP BY state'),
-      pool.query("SELECT COUNT(*)::int AS n FROM itsec_ip_alarm_panels WHERE online::text IN ('false', 'f', '0')"),
-      lowBatteryPanels()
-    ]);
-    const totals = { alarm: 0, trouble: 0, bypass: 0, offline: panels.rows[0].n, low_battery: low.length };
-    states.rows.forEach((x) => { if (x.state in totals) totals[x.state] = x.n; });
-    res.json({ ok: true, maps: maps.rows, totals });
-  }));
-```
-
-File `door_card.js` chép vào `public/js/`. Sau đó **restart PM2** và nhấn **Ctrl+F5**.
+  setInterval(refresh, 5000);
+  refresh();
+})();
