@@ -1,181 +1,52 @@
-/* door_alert.js — một khung chứa tất cả cảnh báo, có cuộn */
-(function () {
-  if (window.__doorAlert) return; // tránh chạy 2 lần
-  window.__doorAlert = true;
+Cả hai làm được: nền đen xử lý bằng CSS trong `door_alert.js`, còn tiếng còi nằm ở `layout.js`.
 
-  var POLL_MS = 2500, VIDEO_SRC = './images/alarm.mp4';
-  var box, list, head, video, rows = {}, seen = {}, dismissed = false, busy = false, cache = {};
+## Bỏ nền đen video
 
-  // Hình dự phòng khi chưa có file video
-  var FALLBACK = '<i class="fas fa-video" style="font-size:44px;color:#ef4444"></i>';
+Mình đã sửa trong `door_alert.js` bằng `mix-blend-mode: screen`, phần đen sẽ hòa vào nền khung. Chép đè file và tăng số `?v=`.
 
-  function mk(tag, css, text) {
-    var e = document.createElement(tag);
-    if (css) e.style.cssText = css;
-    if (text != null) e.textContent = text;
-    return e;
+## Tiếng chuông hú
+
+Trong `public/js/layout.js`, thay **cả hai hàm** `playAlarmTone` và `stopAlarmSiren` bằng:
+
+```js
+  var sirenNodes = null;
+
+  // Còi hú liên tục: cao độ lên xuống
+  function playAlarmTone() {
+    if (sirenNodes || sirenMuted || !activeAlarms.length || !audioCtx || audioCtx.state !== 'running') return;
+    var osc = audioCtx.createOscillator(), lfo = audioCtx.createOscillator();
+    var depth = audioCtx.createGain(), vol = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.value = 950;   // cao độ giữa
+    lfo.frequency.value = 0.6;   // tốc độ hú (lần/giây)
+    depth.gain.value = 350;      // biên độ lên xuống
+    vol.gain.value = 0.15;       // âm lượng
+    lfo.connect(depth); depth.connect(osc.frequency);
+    osc.connect(vol); vol.connect(audioCtx.destination);
+    osc.start(); lfo.start();
+    sirenNodes = [osc, lfo, vol];
   }
-  // Lưu kết quả 60 giây để nhiều cảnh báo không gọi lặp
-  function getJSON(url, ttl) {
-    var c = cache[url];
-    if (ttl && c && Date.now() - c.t < ttl) return c.p;
-    var p = fetch(url).then(function (r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
-    });
-    if (ttl) {
-      cache[url] = { t: Date.now(), p: p };
-      p.catch(function () { delete cache[url]; });
+
+  function stopAlarmSiren() {
+    if (sirenTimer) clearInterval(sirenTimer);
+    sirenTimer = null;
+    if (sirenNodes) {
+      sirenNodes[0].stop();
+      sirenNodes[1].stop();
+      sirenNodes[2].disconnect();
+      sirenNodes = null;
     }
-    return p;
   }
-  function same(a, b) {
-    return String(a || '').toLowerCase() === String(b || '').toLowerCase();
-  }
+```
 
-  // Camera gần vị trí báo động nhất trên cùng tầng
-  function nearestCamera(a) {
-    if (a.x == null || a.y == null) return Promise.resolve(null);
-    return getJSON('/api/layout/maps', 60000).then(function (j) {
-      var map = j.maps.filter(function (p) {
-        return same(p.name, a.map_name) && same(p.building, a.map_building);
-      })[0] || j.maps.filter(function (p) { return Number(p.id) === Number(a.map_id); })[0];
-      if (!map) return null;
-      return getJSON('/api/layout/' + map.id + '/markers', 60000).then(function (r) {
-        var best = null;
-        r.markers.forEach(function (m) {
-          var ch = /(\d+\.\d+\.\d+\.\d+)\s+CH(\d+)/i.exec(String(m.channels || ''));
-          if (!ch || m.planned) return;
-          var d = Math.hypot((m.x - a.x) * (map.width || 1), (m.y - a.y) * (map.height || 1));
-          if (!best || d < best.d) best = { d: d, marker: m, nvr: ch[1], ch: ch[2] };
-        });
-        return best;
-      });
-    });
-  }
+Tăng `layout.js?v=` rồi nhấn **Ctrl+F5**. Sau khi tải trang, cần **click một lần** thì trình duyệt mới cho phát tiếng.
 
-  function hide() {
-    dismissed = true;
-    box.style.display = 'none';
-    if (video && video.pause) video.pause();
-  }
+## Ảnh camera "Không tải được ảnh"
 
-  // Đóng khung và quay về dashboard chính
-  function goHome() {
-    hide();
-    if (window.LayoutViewer) window.LayoutViewer.close();
-    ['closeEditModal', 'closeLoginModal', 'closeModal'].forEach(function (f) {
-      if (typeof window[f] === 'function') window[f]();
-    });
-    window.scrollTo(0, 0);
-  }
+Ảnh của bạn cho thấy cả 2 cảnh báo đều không tải được ảnh. Bạn đang chạy ở `localhost:3001`, hãy mở thử:
 
-  function build() {
-    box = mk('div', 'position:fixed;inset:0;z-index:9600;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.65)');
-    box.id = 'door-alert';
-    var panel = mk('div', 'width:min(860px,94vw);max-height:90vh;display:flex;flex-direction:column;background:#111827;color:#fff;' +
-      'border:3px solid #ef4444;border-radius:14px;overflow:hidden;font:15px Arial,sans-serif;box-shadow:0 12px 50px rgba(0,0,0,.6)');
-    var top = mk('div', 'display:flex;align-items:center;gap:16px;padding:12px 16px;border-bottom:1px solid #334155');
-    var media = mk('div', 'width:160px;height:90px;flex:0 0 160px;display:flex;align-items:center;justify-content:center');
-    video = mk('video', 'width:100%;height:100%;object-fit:contain;mix-blend-mode:screen');
-    video.muted = video.loop = video.autoplay = true;
-    video.setAttribute('playsinline', '');
-    video.onerror = function () { media.innerHTML = FALLBACK; video = null; };
-    video.src = VIDEO_SRC;
-    media.appendChild(video);
-    head = mk('div', 'flex:1;font-size:22px;font-weight:700');
-    var close = mk('button', 'border:0;border-radius:6px;padding:10px 18px;background:#ef4444;color:#fff;font-weight:700;cursor:pointer', 'Close');
-    close.type = 'button';
-    close.onclick = goHome;
-    list = mk('div', 'flex:1;min-height:0;max-height:60vh;overflow-y:auto');
-    [media, head, close].forEach(function (n) { top.appendChild(n); });
-    panel.appendChild(top);
-    panel.appendChild(list);
-    box.appendChild(panel);
-    document.body.appendChild(box);
-  }
+```
+http://localhost:3001/api/camera-thumb?nvr_ip=10.69.248.234&channel=3
+```
 
-  function createRow(a) {
-    var row = mk('div', 'display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:12px 16px;border-bottom:1px solid #334155');
-    var pic = mk('div', 'width:200px;height:112px;flex:0 0 200px;background:#0f172a;display:flex;align-items:center;justify-content:center;font-size:12px', 'Đang tải ảnh…');
-    var info = mk('div', 'flex:1;min-width:220px;line-height:1.6');
-    var place = [a.map_building, a.map_name, a.panel_name && 'Tủ ' + a.panel_name,
-      a.zone_no != null && 'Zone ' + a.zone_no].filter(Boolean).join(' · ');
-    var camLine = mk('div', 'font-size:12px;opacity:.75');
-    info.appendChild(mk('div', 'font-size:18px;font-weight:700;color:#f87171', a.door_name || a.name || 'Zone ' + a.zone_no));
-    info.appendChild(mk('div', null, 'Vị trí: ' + (place || 'chưa gắn trên mặt bằng')));
-    info.appendChild(mk('div', null, 'Thời gian: ' + (a.active_since ? new Date(a.active_since).toLocaleString() : '—')));
-    info.appendChild(camLine);
-    var go = mk('button', 'display:none;border:0;border-radius:6px;padding:8px 12px;background:#fff;color:#b91c1c;font-weight:700;cursor:pointer', 'Xem vị trí');
-    go.type = 'button';
-    [pic, info, go].forEach(function (n) { row.appendChild(n); });
-
-    nearestCamera(a).then(function (cam) {
-      if (!cam) { pic.textContent = 'Không có camera'; return; }
-      var src = '/api/camera-thumb?nvr_ip=' + encodeURIComponent(cam.nvr) + '&channel=' + cam.ch;
-      var img = mk('img', 'width:100%;height:100%;object-fit:cover;cursor:pointer');
-      img.loading = 'lazy';
-      img.alt = cam.marker.name || 'Camera';
-      img.onclick = function () { window.open(src, '_blank', 'noopener'); };
-      img.onerror = function () { pic.textContent = 'Không tải được ảnh'; };
-      img.src = src;
-      pic.textContent = '';
-      pic.appendChild(img);
-      camLine.textContent = 'Camera gần nhất: ' + (cam.marker.name || cam.nvr + ' CH' + cam.ch);
-      go.style.display = '';
-      go.onclick = function () {
-        if (!window.LayoutViewer) return;
-        hide();
-        window.LayoutViewer.open({
-          lang: typeof CURRENT_LANG !== 'undefined' ? CURRENT_LANG : 'vi',
-          locate: { ip: cam.marker.ip, name: cam.marker.name, nvr: cam.nvr, ch: cam.ch }
-        });
-      };
-    }).catch(function () { pic.textContent = 'Không tải được ảnh'; });
-    return row;
-  }
-
-  function render(alarms) {
-    if (!box) build();
-    var keep = {}, fresh = false;
-    // xếp cũ trước, mới sau; chèn lên đầu nên cái mới nằm trên cùng
-    alarms.slice().reverse().forEach(function (a) {
-      var key = a.id + ':' + (a.active_since || '');
-      keep[key] = true;
-      if (!seen[key]) fresh = true;
-      if (!rows[key]) {
-        rows[key] = createRow(a);
-        list.insertBefore(rows[key], list.firstChild);
-      }
-    });
-    Object.keys(rows).forEach(function (key) {
-      if (!keep[key]) { rows[key].remove(); delete rows[key]; }
-    });
-    seen = keep;
-    if (fresh) { dismissed = false; list.scrollTop = 0; }
-    var n = Object.keys(keep).length, show = n > 0 && !dismissed;
-    head.textContent = n + ' CẢNH BÁO';
-    if (show && box.style.display === 'none' && video && video.play) {
-      var p = video.play();
-      if (p && p.catch) p.catch(function () { });
-    }
-    box.style.display = show ? 'flex' : 'none';
-  }
-
-  document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Escape' || !box || box.style.display === 'none') return;
-    e.stopImmediatePropagation();
-    goHome();
-  }, true);
-
-  function poll() {
-    if (busy) return;
-    busy = true;
-    getJSON('/api/security-map/state')
-      .then(function (j) { render(j.active_alarms || []); })
-      .catch(function () { })
-      .finally(function () { busy = false; });
-  }
-  setInterval(poll, POLL_MS);
-  poll();
-})();
+Trang sẽ cho biết lỗi. Hai nguyên nhân hay gặp là `config.json` trên máy này thiếu `cameraImage.apiKey`, hoặc máy này không kết nối được tới `10.69.22.130`.
